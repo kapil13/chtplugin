@@ -67,8 +67,8 @@ def load_settings(env=os.environ) -> Settings:
         admin_idle_minutes=_number(env, "ADMIN_IDLE_MINUTES", "30"),
         admin_max_hours=_number(env, "ADMIN_MAX_HOURS", "8"),
         # Starting values, not requirements. See docs/INGESTION.md for the measurements.
-        max_upload_mb=_number(env, "MAX_UPLOAD_MB", "20"),
-        max_pdf_pages=_number(env, "MAX_PDF_PAGES", "300"),
+        max_upload_mb=_number(env, "MAX_UPLOAD_MB", "150"),
+        max_pdf_pages=_number(env, "MAX_PDF_PAGES", "1000"),
         extract_timeout=_number(env, "EXTRACT_TIMEOUT_SECONDS", "300"),  # per job
         pages_per_job=_number(env, "PAGES_PER_JOB", "25"),
         worker_concurrency=_number(env, "WORKER_CONCURRENCY", "1", minimum=0),

@@ -145,7 +145,7 @@ The `jobs` table in PostgreSQL is the queue, so no extra service is needed. An u
 - Replace: the old document stays until the new one is `ready`. Delete: removes the row, its jobs, pages, blocks, chunks and file. Files left behind by a crash are removed when a worker starts.
 - Workers run inside the app (`WORKER_CONCURRENCY`), or on their own with `python -m app.worker`, on the same machine or one that shares the data folder.
 
-Limits are settings. The starting values are 20 MB, 300 pages, 25 pages per job and 300 seconds per job.
+Limits are settings. The starting values are 150 MB, 1,000 pages, 25 pages per job and 300 seconds per job; see [INGESTION.md](INGESTION.md).
 
 ## 7. Question to answer (RAG)
 
@@ -387,7 +387,7 @@ Known work for later steps:
 | 4 | Gemma model | Test `gemma4:e4b-it-qat`; fall back to `gemma4:e2b-it-qat` on the laptop |
 | 5 | Hinglish reply script | English letters, same style as the question |
 | 6 | Chat retention period | None chosen; stored as empty, nothing is deleted |
-| 7 | Upload, page and rate limits | Rate limits in section 10; upload 20 MB and 300 pages |
+| 7 | Upload, page and rate limits | Rate limits in section 10; upload 150 MB and 1,000 pages |
 | 8 | Python and PostgreSQL versions | To be fixed at project setup |
 | 9 | Speech to text | SraVaani 1.5 (needs a Hugging Face login); Whisper for English only if testing needs it |
 | 10 | Text to speech | Test Indic Tiny TTS first; browser voice only with the organisation's approval |
