@@ -11,6 +11,42 @@ from app.config import Settings, load_settings
 from app.db import connect, migrate
 
 log = logging.getLogger("saarthiai")
+MAX_BODY = 64 * 1024  # the upload route will need its own, larger limit
+ERROR_CODES = {
+    401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
+    413: "too_large", 429: "too_many_requests",
+}
+
+
+def setup_logging() -> None:
+    """uvicorn only configures its own loggers, so without this our messages are lost."""
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+
+
+class BodyLimit:
+    """Refuse oversized request bodies, with or without a Content-Length header."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app, self.max_bytes = app, max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        received = 0
+
+        async def limited():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > self.max_bytes:
+                raise HTTPException(413, "The request is too large.")
+            return message
+
+        await self.app(scope, limited, send)
 
 
 def error(status: int, code: str, message: str) -> JSONResponse:
@@ -20,6 +56,7 @@ def error(status: int, code: str, message: str) -> JSONResponse:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
+    setup_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -40,12 +77,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, exc: HTTPException):
-        codes = {404: "not_found", 405: "method_not_allowed"}
-        return error(exc.status_code, codes.get(exc.status_code, "request_failed"), str(exc.detail))
+        code = ERROR_CODES.get(exc.status_code, "request_failed")
+        response = error(exc.status_code, code, str(exc.detail))
+        response.headers.update(exc.headers or {})  # e.g. Retry-After
+        return response
 
     @app.exception_handler(RequestValidationError)
     def invalid(request: Request, exc: RequestValidationError):
         return error(422, "invalid_request", "The request is not valid.")
+
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):

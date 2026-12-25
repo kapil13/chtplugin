@@ -25,7 +25,9 @@ def _origin(name: str, value: str) -> str:
     parts = urlsplit(value)
     if parts.scheme not in ("http", "https") or not parts.netloc or parts.path not in ("", "/"):
         raise ConfigError(f"{name} must look like http://host:port")
-    return f"{parts.scheme}://{parts.netloc}".lower()
+    # Browsers leave the default port out of the Origin header, so leave it out too.
+    default_port = ":443" if parts.scheme == "https" else ":80"
+    return f"{parts.scheme}://{parts.netloc.lower().removesuffix(default_port)}"
 
 
 def load_settings(env=os.environ) -> Settings:

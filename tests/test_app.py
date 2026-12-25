@@ -48,3 +48,19 @@ def test_docs_are_off_unless_enabled(database_url):
     assert TestClient(off).get("/api/v1/openapi.json").status_code == 404
     on = create_app(dataclasses.replace(off.state.settings, enable_docs=True))
     assert TestClient(on).get("/api/v1/openapi.json").status_code == 200
+
+
+def test_large_bodies_are_refused():
+    app = create_app(settings("postgresql://x@127.0.0.1:1/none"))
+
+    @app.post("/echo")
+    def echo(body: dict):
+        return {}
+
+    client = TestClient(app)
+    big = b'{"a": "' + b"x" * (64 * 1024) + b'"}'
+    headers = {"Content-Type": "application/json"}
+    assert client.post("/echo", content=big, headers=headers).status_code == 413
+    chunked = client.post("/echo", content=iter([big[:40000], big[40000:]]), headers=headers)
+    assert chunked.status_code == 413
+    assert chunked.json()["error"]["code"] == "too_large"
