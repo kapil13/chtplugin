@@ -1,12 +1,12 @@
 # SaarthiAI architecture (version 1)
 
-Status: **draft for review**. No application code exists yet. Nothing here has been run or measured.
+Status: **in development**. Built so far: configuration, database schema, health check and the model check script. No model has been run or measured.
 
 SaarthiAI is a self-hosted chatbot. Each organisation runs one installation on its own server. Visitors ask questions in English, Hindi, one regional language or Hinglish, and get answers from the organisation's own PDFs.
 
 ## 1. Repository today
 
-One commit ("Initial commit") containing `README.md`. No code, dependencies or configuration.
+`app/` (config, database, FastAPI app), `migrations/`, `scripts/model_check.py` and `tests/`. The layout in section 3 is the target; the other files are not written yet.
 
 ## 2. System overview
 
@@ -66,6 +66,7 @@ Libraries proposed beyond the approved plan, all small and common:
 | Library | Why |
 | --- | --- |
 | uvicorn | Runs FastAPI |
+| python-dotenv | Lets uvicorn read `.env` |
 | psycopg, pgvector | PostgreSQL access and vector type |
 | pdfplumber | Text and table extraction (to be confirmed by test) |
 | httpx | Calls Ollama |
@@ -236,6 +237,7 @@ A website with its own Content Security Policy must allow the SaarthiAI address 
 | Uploads | Admin only; PDF checked by content, size and page limits; stored under generated names |
 | Internal | Database and Ollama listen only on the server; secrets in `.env`, never committed |
 | Logs | No passwords, tokens or message text |
+| Telemetry | FastAPI's built-in telemetry is switched off |
 
 ### Direct API misuse
 
