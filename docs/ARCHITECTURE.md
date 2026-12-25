@@ -139,7 +139,7 @@ The `jobs` table in PostgreSQL is the queue, so no extra service is needed. An u
 - A taken job is locked for a limited time (the job time limit plus 60 seconds). If the worker dies or is restarted, another takes the job after that time. A job taken 3 times without finishing fails.
 - A job can run more than once, but saves its result only while the worker still holds it, in one transaction. So there are no duplicate or half-saved results.
 - Temporary failures (time limit, crash, database error) are tried 3 times, waiting longer each time. Only the failed part is repeated. Permanent ones fail at once.
-- The document list shows the current stage and how many parts are done.
+- The document list shows the current stage and how many parts and chunks are done. `GET /api/v1/admin/ingestion` shows open jobs, how long the oldest has waited and expired locks. Each job writes one log line with document, stage, attempt, result and seconds.
 - If Ollama or the model is not available, the document waits and shows why; it does not fail. Finished batches are kept.
 - Embeddings come from Ollama (`bge-m3`, 1024 numbers), chosen for now and not yet measured on our hardware. Each chunk records its model. Changing the model means processing the documents again, and a different vector size needs a migration.
 - Replace: the old document stays until the new one is `ready`. Delete: removes the row, its jobs, pages, blocks, chunks and file. Files left behind by a crash are removed when a worker starts.
