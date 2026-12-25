@@ -2,7 +2,7 @@
 
 SaarthiAI: a self-hosted multilingual chatbot that organisations add to their website. It answers from their own PDF documents.
 
-**Status:** early development. Configuration, database schema and a health check exist. There is no chat yet.
+**Status:** early development. Configuration, database schema, health check and admin login (API only) exist. There is no upload or chat yet.
 
 - [Architecture](docs/ARCHITECTURE.md)
 
@@ -18,8 +18,11 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 createdb -U postgres saarthiai
 copy .env.example .env    # then put your database password in .env
+python -m scripts.create_admin    # asks for a username and a password (15+ characters)
 uvicorn app.main:create_app --factory --env-file .env
 ```
+
+`PUBLIC_URL` in `.env` must be exactly the address you open in the browser (`localhost` and `127.0.0.1` count as different), or admin login is refused. Running `create_admin` again with the same username resets the password and logs that admin out.
 
 Open http://127.0.0.1:8000/api/v1/health. It should show `{"status":"ok"}`. Database tables are created at startup.
 
