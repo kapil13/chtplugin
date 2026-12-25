@@ -1,12 +1,12 @@
 # SaarthiAI architecture (version 1)
 
-Status: **in development**. Built so far: configuration, database schema, health check, admin login and the model check script. No model has been run or measured.
+Status: **in development**. Built so far: admin login, PDF upload and extraction, and the model check script. No model has been run or measured.
 
 SaarthiAI is a self-hosted chatbot. Each organisation runs one installation on its own server. Visitors ask questions in English, Hindi, one regional language or Hinglish, and get answers from the organisation's own PDFs.
 
 ## 1. Repository today
 
-`app/` (config, database, FastAPI app, admin login), `migrations/`, `scripts/model_check.py` and `tests/`. The layout in section 3 is the target; the other files are not written yet.
+`app/` (config, database, FastAPI app, admin login, documents, extraction), `migrations/`, `scripts/model_check.py` and `tests/`. The layout in section 3 is the target; the other files are not written yet.
 
 ## 2. System overview
 
@@ -68,10 +68,10 @@ Libraries proposed beyond the approved plan, all small and common:
 | uvicorn | Runs FastAPI |
 | python-dotenv | Lets uvicorn read `.env` |
 | psycopg, pgvector | PostgreSQL access and vector type |
-| pdfplumber | Text and table extraction (to be confirmed by test) |
+| pypdfium2, pillow | PDF text (see section 6) and hidden-text check |
+| pdfplumber | Table borders only |
 | httpx | Calls Ollama |
 | argon2-cffi | Password hashing |
-| python-multipart | File uploads |
 | pytest | Tests |
 
 Migrations are plain numbered SQL files applied at startup, so no ORM or migration tool is needed.
@@ -105,34 +105,37 @@ There is no tenant column: one installation serves one organisation. Embeddings 
 
 ```mermaid
 flowchart LR
-  U[Upload] --> C[Check type and size] --> R[Row: pending] --> X[Extract text and tables] --> K[Split into chunks] --> E[BGE-M3 embeddings] --> D[Save and mark ready]
+  U[Upload] --> R[Row: pending] --> W[Worker] --> X[Extractor process] --> B[Save blocks, mark ready]
+  X -->|cannot be read| F[failed, with a reason]
 ```
 
-- Only text PDFs. A PDF with no extractable text is marked failed with a reason (no OCR).
-- Old Hindi fonts can extract as garbled text. The admin can preview extracted text before trusting a document.
-- Each table row is stored with its title and column headings, for example `Fee structure | Course: B.Tech CSE | Year: 2 | Fee: ...`.
-- A table continuing onto the next page inherits the previous headings. Merged cells and complex layouts may still fail and need testing.
-- Starting chunk size: about 500 tokens with a small overlap. Tuned by test.
-- Replace: the new file is a new `documents` row with `replaces_id`. The old one keeps answering until the new one is `ready`.
-- Delete: removes the file, the row and its chunks.
+Upload (admin only) sends the PDF as the raw request body, so login is checked before the file is read. It is streamed to disk under a random name, checked for size and the PDF header, and refused if the same bytes are already stored (SHA-256).
+
+`ready` means the text was extracted. It is not searchable until chunking and embeddings are built.
+
+### Extraction
+
+- **Text comes from pdfium.** In our test, `pdfplumber` text extraction garbled Hindi made by LibreOffice, and pdfium read it almost perfectly (some spaces between words were lost). `pdfplumber` is used only to find table borders.
+- Headings are found by size or bold and stored with each block. Repeated page headers and footers are dropped.
+- Each table row is stored with its column names. A table that continues on the next page keeps them.
+- Words that draw nothing (white, transparent, under 2 pt, off the page) are removed.
+- Refused with a reason: damaged, password-protected, too many pages, no text (scanned), old Hindi fonts, badly garbled Hindi.
+- Warnings for the admin: pages without text, some garbled words, removed hidden text, text that looks like instructions to an AI.
+
+The extractor runs as a separate process with a time limit and without the database password. On Linux it also has a memory limit.
+
+Known limits: tables without borders are read as plain text; merged cells, multi-column layouts and rotated pages may come out wrong; two separate tables with equal column counts across a page break are joined; hidden-text removal is not a security boundary. **Real documents from the organisation still need to be checked in the text preview.**
 
 ### Background processing and recovery
 
-The `documents` table is the job list. There is no separate queue.
+The `documents` table is the job list. One worker thread inside the app takes one document at a time. A database lock stops a second process from working too.
 
-1. Upload writes the file to a temporary name, renames it, then inserts a `pending` row.
-2. One worker inside the FastAPI process claims the oldest `pending` row (`FOR UPDATE SKIP LOCKED`), sets `processing` and adds 1 to `attempts`.
-3. It extracts, chunks and embeds. No chunk is saved yet.
-4. In one transaction it inserts all chunks, sets `ready` and, for a replacement, deletes the old document.
-5. An error sets `failed` with a readable reason.
+- Temporary failures (time limit, crash, database error) are tried 3 times, waiting longer each time. Permanent ones fail at once.
+- After a restart, interrupted jobs go back to `pending`, or to `failed` after 3 attempts.
+- Blocks, status and replacement change in one transaction, so there are never half-saved documents.
+- Replace: the old document stays until the new one is `ready`. Delete: removes the row, blocks, chunks and file. Files left behind by a crash are removed at startup.
 
-After a restart:
-
-- Rows left in `processing` go back to `pending`. They have no partial chunks, because chunks are saved only in step 4.
-- A row that has already had 3 attempts becomes `failed`, so one bad PDF cannot crash the server in a loop.
-- A file with no row (stopped between rename and insert) is removed.
-
-This assumes exactly one app process.
+Limits are settings. The starting values are 20 MB, 300 pages and 120 seconds; a 300-page generated file took about 29 seconds on a Linux test machine.
 
 ## 7. Question to answer (RAG)
 
@@ -194,6 +197,7 @@ All paths start with `/api/v1`. Errors are `{"error": {"code": "...", "message":
 | `POST /admin/login`, `POST /admin/logout` | Sessions |
 | `GET`, `POST /admin/documents` | List, upload |
 | `PUT`, `DELETE /admin/documents/{id}` | Replace, delete |
+| `POST /admin/documents/{id}/retry` | Try a failed document again |
 | `GET /admin/documents/{id}/text` | Preview extracted text |
 | `GET`, `PUT /admin/settings` | Branding, languages, allowed sites, retention |
 | `DELETE /admin/conversations` | Delete stored chats |
@@ -333,9 +337,9 @@ To confirm them: measure time to first words and total time with 1, 5 and 10 use
 ## 12. Build order
 
 1. Admin login and sessions (done)
-2. PDF upload, validation and document management, including duplicates
-3. Ingestion with job status, retries and recovery
-4. Text and table extraction that keeps headings
+2. PDF upload, validation and document management, including duplicates (done)
+3. Ingestion with job status, retries and recovery (done)
+4. Text and table extraction that keeps headings (done, needs checking on real documents)
 5. Chunking that keeps document structure
 6. Embeddings behind a replaceable interface
 7. Hybrid retrieval: keyword and vector search
@@ -347,7 +351,6 @@ Chat page, admin page, widget, security testing, voice and deployment follow. Th
 
 Known work for later steps:
 
-- `documents.sha256` is not unique yet, so duplicates are possible (step 2).
 - `chunks.embedding` is fixed at 1024 numbers and does not record its model. A model with another size needs a migration (step 6).
 - PostgreSQL has `english` and `hindi` text search settings, but Hinglish in English letters matches neither well (step 7).
 - The first migration creates the `vector` extension, which normally needs a database superuser. Decide the app's database user before deployment.

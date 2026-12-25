@@ -2,7 +2,7 @@
 
 SaarthiAI: a self-hosted multilingual chatbot that organisations add to their website. It answers from their own PDF documents.
 
-**Status:** early development. Configuration, database schema, health check and admin login (API only) exist. There is no upload or chat yet.
+**Status:** early development. Admin login and PDF upload, extraction and management (API only) exist. There is no search or chat yet.
 
 - [Architecture](docs/ARCHITECTURE.md)
 
