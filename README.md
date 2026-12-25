@@ -2,13 +2,14 @@
 
 SaarthiAI: a self-hosted multilingual chatbot that organisations add to their website. It answers from their own PDF documents.
 
-**Status:** early development. Admin login and PDF upload, extraction and management (API only) exist. There is no search or chat yet.
+**Status:** early development. Admin login and PDF ingestion (upload, text, tables, OCR, chunks, embeddings; API only) exist. There is no search or chat yet.
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Document ingestion: measurements, limits and benchmark](docs/INGESTION.md)
 
 ## Development setup (Windows, no Docker)
 
-Needs Python 3.10 or newer, PostgreSQL with [pgvector](https://github.com/pgvector/pgvector#windows), and [Ollama](https://ollama.com/download/windows).
+Needs Python 3.10 or newer, PostgreSQL with [pgvector](https://github.com/pgvector/pgvector#windows), and [Ollama](https://ollama.com/download/windows) with the embedding model (`ollama pull bge-m3`). For scanned PDFs also install [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) with the Hindi language, and set `TESSERACT_CMD` in `.env` to the full path of `tesseract.exe`.
 
 In PowerShell, from the repository folder:
 
