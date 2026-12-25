@@ -120,6 +120,11 @@ def read_tables(plumber_page, textpage):
     return found
 
 
+def has_drawings(page) -> bool:
+    """A bordered table needs drawn lines. Skipping other pages saves most of the table search."""
+    return next(iter(page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH])), None) is not None
+
+
 def table_text(header, rows) -> str:
     """Every row carries its column names, so a row still makes sense on its own."""
     return "\n".join(
@@ -157,7 +162,7 @@ def read_pages(path, max_pages):
             height = page.get_size()[1]
             pages.append({
                 "lines": lines,
-                "tables": read_tables(plumber_page, textpage),
+                "tables": read_tables(plumber_page, textpage) if has_drawings(page) else [],
                 "in_margin": lambda l, h=height: l["bottom"] < h * 0.08 or l["top"] > h * 0.92,
             })
             hidden |= dropped
