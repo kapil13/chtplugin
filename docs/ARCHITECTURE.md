@@ -111,7 +111,11 @@ flowchart LR
 
 Upload (admin only) sends the PDF as the raw request body, so login is checked before the file is read. It is streamed to disk under a random name, checked for size and the PDF header, and refused if the same bytes are already stored (SHA-256).
 
-`ready` means the text was extracted. It is not searchable until chunking and embeddings are built.
+`ready` means the text was extracted and cut into chunks. It is not searchable until embeddings are built.
+
+### Chunks
+
+Blocks under the same heading are joined up to about 1,600 characters and cut between sentences (including the Hindi `।`), repeating one sentence. Tables are cut between rows and never mixed with text. Each chunk keeps its heading and first and last page. The size is a starting value, to be tuned when search can be measured.
 
 ### Extraction
 
