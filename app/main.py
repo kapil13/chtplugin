@@ -12,8 +12,8 @@ from app.api import admin
 from app.api import documents as document_api  # noqa: F401, adds routes to admin
 from app.auth import Limiter
 from app.config import Settings, load_settings
+from app import worker
 from app.db import connect, migrate
-from app.documents import Worker
 
 log = logging.getLogger("saarthiai")
 MAX_BODY = 64 * 1024
@@ -70,10 +70,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         for name in migrate(settings.database_url):
             log.info("applied migration %s", name)
-        worker = Worker(settings)
-        worker.start()
+        workers = worker.start(settings)
         yield
-        worker.stop()
+        worker.stop(workers)
 
     app = FastAPI(
         title="SaarthiAI",

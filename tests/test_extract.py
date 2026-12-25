@@ -79,11 +79,9 @@ def test_instruction_like_text_is_flagged(tmp_path):
     assert warnings == ["Text that looks like instructions to an AI is on page(s) 1."]
 
 
-def test_old_hindi_font_is_refused(tmp_path, monkeypatch):
-    lines = [{"font": "ABCDEF+KrutiDev010"}]
-    monkeypatch.setattr(extract, "read_pages", lambda *a: ([{"lines": lines}], False, False))
+def test_old_hindi_font_is_refused():
     with pytest.raises(Rejected, match="old Hindi font"):
-        extract.extract("unused", 10)
+        extract.finish([{"lines": [{"font": "ABCDEF+KrutiDev010"}]}])
 
 
 def test_too_many_pages(tmp_path):
@@ -124,8 +122,13 @@ def test_clean_joins_halves_and_removes_invisible_characters():
 
 
 def test_runs_as_a_separate_process():
-    done = subprocess.run(
-        [sys.executable, "-m", "app.extract", str(FIXTURES / "hindi.pdf"), "10"],
-        capture_output=True, timeout=60, check=True, cwd=Path(__file__).parent.parent,
-    )
-    assert json.loads(done.stdout)["pages"] == 1
+    def run(*args):
+        done = subprocess.run(
+            [sys.executable, "-m", "app.extract", *args],
+            capture_output=True, timeout=60, check=True, cwd=Path(__file__).parent.parent,
+        )
+        return json.loads(done.stdout)
+
+    path = str(FIXTURES / "hindi.pdf")
+    assert run("count", path, "10") == {"pages": 1}
+    assert extract.finish(run("pages", path, "0", "1")["data"])["blocks"]

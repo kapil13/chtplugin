@@ -105,8 +105,8 @@ There is no tenant column: one installation serves one organisation. Embeddings 
 
 ```mermaid
 flowchart LR
-  U[Upload] --> R[Row: pending] --> W[Worker] --> X[Extractor process] --> B[Save blocks, mark ready]
-  X -->|cannot be read| F[failed, with a reason]
+  U[Upload] --> R[Plan job] --> W[One job per 25 pages] --> X[Assemble job] --> B[Save blocks, mark ready]
+  W -->|cannot be read| F[failed, with a reason]
 ```
 
 Upload (admin only) sends the PDF as the raw request body, so login is checked before the file is read. It is streamed to disk under a random name, checked for size and the PDF header, and refused if the same bytes are already stored (SHA-256).
@@ -128,14 +128,17 @@ Known limits: tables without borders are read as plain text; merged cells, multi
 
 ### Background processing and recovery
 
-The `documents` table is the job list. One worker thread inside the app takes one document at a time. A database lock stops a second process from working too.
+The `jobs` table in PostgreSQL is the queue, so no extra service is needed. An upload adds one `plan` job in the same transaction. Planning adds one `extract` job per 25 pages; when all are done, one `assemble` job builds the blocks.
 
-- Temporary failures (time limit, crash, database error) are tried 3 times, waiting longer each time. Permanent ones fail at once.
-- After a restart, interrupted jobs go back to `pending`, or to `failed` after 3 attempts.
-- Blocks, status and replacement change in one transaction, so there are never half-saved documents.
-- Replace: the old document stays until the new one is `ready`. Delete: removes the row, blocks, chunks and file. Files left behind by a crash are removed at startup.
+- Workers take jobs with `FOR UPDATE SKIP LOCKED`, so two never take the same one. Jobs are taken in page order, so a small file does not wait behind a large one.
+- A taken job is locked for a limited time (the job time limit plus 60 seconds). If the worker dies or is restarted, another takes the job after that time. A job taken 3 times without finishing fails.
+- A job can run more than once, but saves its result only while the worker still holds it, in one transaction. So there are no duplicate or half-saved results.
+- Temporary failures (time limit, crash, database error) are tried 3 times, waiting longer each time. Only the failed part is repeated. Permanent ones fail at once.
+- The document list shows the current stage and how many parts are done.
+- Replace: the old document stays until the new one is `ready`. Delete: removes the row, its jobs, pages, blocks, chunks and file. Files left behind by a crash are removed when a worker starts.
+- Workers run inside the app (`WORKER_CONCURRENCY`), or on their own with `python -m app.worker`, on the same machine or one that shares the data folder.
 
-Limits are settings. The starting values are 20 MB, 300 pages and 120 seconds; a 300-page generated file took about 29 seconds on a Linux test machine.
+Limits are settings. The starting values are 20 MB, 300 pages, 25 pages per job and 300 seconds per job.
 
 ## 7. Question to answer (RAG)
 

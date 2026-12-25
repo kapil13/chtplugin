@@ -1,6 +1,8 @@
-"""PDF to structured text blocks. Runs in its own process, because a bad PDF may hang or crash:
+"""PDF to structured text blocks. Files are opened in a separate process, because a bad PDF may
+hang or crash it:
 
-    python -m app.extract FILE MAX_PAGES      (prints JSON)
+    python -m app.extract count FILE MAX_PAGES      (prints JSON)
+    python -m app.extract pages FILE FIRST LAST     (pages FIRST to LAST-1, counting from 0)
 
 Text comes from pdfium. pdfplumber garbles Hindi, so it is only used to find table borders.
 """
@@ -132,6 +134,10 @@ def table_text(header, rows) -> str:
     )
 
 
+def in_margin(page, line) -> bool:
+    return line["bottom"] < page["height"] * 0.08 or line["top"] > page["height"] * 0.92
+
+
 def repeated_margins(pages, body) -> set[str]:
     """Page headers and footers: the same text near the edge on most pages."""
     if len(pages) < 3:
@@ -140,35 +146,46 @@ def repeated_margins(pages, body) -> set[str]:
     for page in pages:
         # Large text is a title, such as "Chapter 2", even when every page starts with one.
         seen.update({re.sub(r"\d+", "#", l["text"]) for l in page["lines"]
-                     if page["in_margin"](l) and l["size"] < body * 1.15})
+                     if in_margin(page, l) and l["size"] < body * 1.15})
     return {text for text, n in seen.items() if n > len(pages) / 2}
 
 
-def read_pages(path, max_pages):
+def open_pdf(path):
     try:
-        document = pdfium.PdfDocument(path)
+        return pdfium.PdfDocument(path)
     except pdfium.PdfiumError as exc:
         locked = "password" in str(exc).lower()
         raise Rejected("The PDF is password protected." if locked else "The file is damaged or not a PDF.") from None
-    if len(document) > max_pages:
-        raise Rejected(f"The PDF has {len(document)} pages. The limit is {max_pages}.")
-    pages, hidden, rotated = [], False, False
-    with pdfplumber.open(path) as plumber:
-        for index in range(len(document)):
+
+
+def count_pages(path, max_pages) -> int:
+    pages = len(open_pdf(path))
+    if pages > max_pages:
+        raise Rejected(f"The PDF has {pages} pages. The limit is {max_pages}.")
+    if not pages:
+        raise Rejected("The PDF has no pages.")
+    return pages
+
+
+def read_pages(path, first, last) -> list[dict]:
+    """What is on each page, as plain data. Only these pages are held in memory."""
+    document, pages = open_pdf(path), []
+    with pdfplumber.open(path, pages=list(range(first + 1, last + 1))) as plumber:
+        for index, plumber_page in zip(range(first, last), plumber.pages):
             page = document[index]
             textpage = page.get_textpage()
-            lines, dropped = read_lines(page, textpage)
-            plumber_page = plumber.pages[index]
-            height = page.get_size()[1]
+            lines, hidden = read_lines(page, textpage)
             pages.append({
                 "lines": lines,
                 "tables": read_tables(plumber_page, textpage) if has_drawings(page) else [],
-                "in_margin": lambda l, h=height: l["bottom"] < h * 0.08 or l["top"] > h * 0.92,
+                "height": page.get_size()[1],
+                "hidden": hidden,
+                "rotated": bool(plumber_page.rotation),
             })
-            hidden |= dropped
-            rotated |= bool(plumber_page.rotation)
             plumber_page.close()
-    return pages, hidden, rotated
+            textpage.close()
+            page.close()
+    return pages
 
 
 def build_blocks(pages):
@@ -183,7 +200,7 @@ def build_blocks(pages):
     for number, page in enumerate(pages, 1):
         items = [("table", bbox[1], rows) for bbox, rows in page["tables"]]
         for line in page["lines"]:
-            if (page["in_margin"](line) and line["size"] < body * 1.15
+            if (in_margin(page, line) and line["size"] < body * 1.15
                     and re.sub(r"\d+", "#", line["text"]) in margins):
                 continue
             if any(x0 <= line["x"] <= x1 and top - 2 <= (line["top"] + line["bottom"]) / 2 <= bottom + 2
@@ -240,8 +257,8 @@ def build_blocks(pages):
     return blocks
 
 
-def extract(path: str, max_pages: int) -> dict:
-    pages, hidden, rotated = read_pages(path, max_pages)
+def finish(pages: list[dict]) -> dict:
+    """Put the pages together. Headings, page headers and split tables need the whole document."""
     fonts = {line["font"] for page in pages for line in page["lines"]}
     if any(LEGACY_HINDI_FONTS.search(f) for f in fonts):
         raise Rejected("The PDF uses an old Hindi font (such as Kruti Dev). Save it again with a Unicode font.")
@@ -260,14 +277,19 @@ def extract(path: str, max_pages: int) -> dict:
     empty = [n for n, page in enumerate(pages, 1) if not page["lines"] and not page["tables"]]
     if empty:
         warnings.append(f"No text on {len(empty)} page(s), starting at page {empty[0]}. They may be scanned.")
-    if hidden:
+    if any(page["hidden"] for page in pages):
         warnings.append("Hidden or invisible text was removed.")
-    if rotated:
+    if any(page["rotated"] for page in pages):
         warnings.append("Tables on rotated pages are read as plain text.")
     suspicious = sorted({b["page"] for b in blocks if SUSPICIOUS.search(b["content"])})
     if suspicious:
         warnings.append(f"Text that looks like instructions to an AI is on page(s) {', '.join(map(str, suspicious))}.")
     return {"pages": len(pages), "blocks": blocks, "warnings": warnings}
+
+
+def extract(path: str, max_pages: int) -> dict:
+    """The whole document in one go, for tests and benchmarks."""
+    return finish(read_pages(path, 0, count_pages(path, max_pages)))
 
 
 def main(argv) -> None:
@@ -276,8 +298,12 @@ def main(argv) -> None:
         resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 ** 3,) * 2)
     except (ImportError, ValueError, OSError):
         pass
+    command, path, *numbers = argv
     try:
-        result = extract(argv[0], int(argv[1]))
+        if command == "count":
+            result = {"pages": count_pages(path, int(numbers[0]))}
+        else:
+            result = {"data": read_pages(path, int(numbers[0]), int(numbers[1]))}
     except Rejected as exc:
         result = {"rejected": str(exc)}
     sys.stdout.buffer.write(json.dumps(result).encode())
