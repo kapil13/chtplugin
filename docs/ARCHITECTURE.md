@@ -105,13 +105,13 @@ There is no tenant column: one installation serves one organisation. Embeddings 
 
 ```mermaid
 flowchart LR
-  U[Upload] --> R[Plan job] --> W[One job per 25 pages] --> X[Assemble job] --> B[Save blocks, mark ready]
+  U[Upload] --> R[Plan job] --> W[One job per 25 pages] --> X[Assemble job] --> B[Embed job, then ready]
   W -->|cannot be read| F[failed, with a reason]
 ```
 
 Upload (admin only) sends the PDF as the raw request body, so login is checked before the file is read. It is streamed to disk under a random name, checked for size and the PDF header, and refused if the same bytes are already stored (SHA-256).
 
-`ready` means the text was extracted and cut into chunks. It is not searchable until embeddings are built.
+`ready` means every chunk has an embedding.
 
 ### Chunks
 
@@ -133,13 +133,15 @@ Known limits: tables without borders are read as plain text; merged cells, multi
 
 ### Background processing and recovery
 
-The `jobs` table in PostgreSQL is the queue, so no extra service is needed. An upload adds one `plan` job in the same transaction. Planning adds one `extract` job per 25 pages; when all are done, one `assemble` job builds the blocks.
+The `jobs` table in PostgreSQL is the queue, so no extra service is needed. An upload adds one `plan` job in the same transaction. Planning adds one `extract` job per 25 pages; when all are done, one `assemble` job builds the blocks and chunks, and one `embed` job embeds them 16 at a time.
 
 - Workers take jobs with `FOR UPDATE SKIP LOCKED`, so two never take the same one. Jobs are taken in page order, so a small file does not wait behind a large one.
 - A taken job is locked for a limited time (the job time limit plus 60 seconds). If the worker dies or is restarted, another takes the job after that time. A job taken 3 times without finishing fails.
 - A job can run more than once, but saves its result only while the worker still holds it, in one transaction. So there are no duplicate or half-saved results.
 - Temporary failures (time limit, crash, database error) are tried 3 times, waiting longer each time. Only the failed part is repeated. Permanent ones fail at once.
 - The document list shows the current stage and how many parts are done.
+- If Ollama or the model is not available, the document waits and shows why; it does not fail. Finished batches are kept.
+- Embeddings come from Ollama (`bge-m3`, 1024 numbers), chosen for now and not yet measured on our hardware. Each chunk records its model. Changing the model means processing the documents again, and a different vector size needs a migration.
 - Replace: the old document stays until the new one is `ready`. Delete: removes the row, its jobs, pages, blocks, chunks and file. Files left behind by a crash are removed when a worker starts.
 - Workers run inside the app (`WORKER_CONCURRENCY`), or on their own with `python -m app.worker`, on the same machine or one that shares the data folder.
 

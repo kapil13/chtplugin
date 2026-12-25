@@ -77,6 +77,15 @@ def done(conn, job: Job) -> None:
                  (job.id,))
 
 
+def again(conn, job: Job, page: int, wait_seconds: int = 0) -> None:
+    """Put a job back that has not failed. `page` decides its turn among other documents."""
+    conn.execute(
+        "UPDATE jobs SET status = 'pending', attempts = 0, locked_until = NULL, first_page = %s, "
+        "run_after = now() + make_interval(secs => %s) WHERE id = %s",
+        (page, wait_seconds, job.id),
+    )
+
+
 def fail_document(conn, document_id: int, message: str) -> None:
     conn.execute("UPDATE documents SET status = 'failed', error = %s WHERE id = %s",
                  (message, document_id))
