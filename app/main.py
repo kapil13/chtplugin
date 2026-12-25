@@ -7,6 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.api import admin
+from app.auth import Limiter
 from app.config import Settings, load_settings
 from app.db import connect, migrate
 
@@ -74,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
     app.state.settings = settings
+    app.state.limiter = Limiter()
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, exc: HTTPException):
@@ -97,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response = error(500, "server_error", "Something went wrong.")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if request.url.path.startswith(admin.PATH):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.get("/api/v1/health")
@@ -109,4 +114,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return error(503, "unavailable", "Service is not ready.")
         return {"status": "ok"}
 
+    app.include_router(admin.public)
+    app.include_router(admin.private)
     return app

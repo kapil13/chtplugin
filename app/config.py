@@ -19,6 +19,8 @@ class Settings:
     embed_model: str
     num_ctx: int
     enable_docs: bool
+    admin_idle_minutes: int
+    admin_max_hours: int
 
 
 def _origin(name: str, value: str) -> str:
@@ -30,16 +32,20 @@ def _origin(name: str, value: str) -> str:
     return f"{parts.scheme}://{parts.netloc.lower().removesuffix(default_port)}"
 
 
+def _positive(env, name: str, default: str) -> int:
+    try:
+        value = int(env.get(name, default))
+    except ValueError:
+        raise ConfigError(f"{name} must be a number") from None
+    if value <= 0:
+        raise ConfigError(f"{name} must be above 0")
+    return value
+
+
 def load_settings(env=os.environ) -> Settings:
     database_url = env.get("DATABASE_URL", "")
     if not database_url:
         raise ConfigError("DATABASE_URL is not set")
-    try:
-        num_ctx = int(env.get("NUM_CTX", "4096"))
-    except ValueError:
-        raise ConfigError("NUM_CTX must be a number") from None
-    if num_ctx <= 0:
-        raise ConfigError("NUM_CTX must be above 0")
     return Settings(
         database_url=database_url,
         public_url=_origin("PUBLIC_URL", env.get("PUBLIC_URL", "http://127.0.0.1:8000")),
@@ -47,6 +53,9 @@ def load_settings(env=os.environ) -> Settings:
         ollama_url=_origin("OLLAMA_URL", env.get("OLLAMA_URL", "http://127.0.0.1:11434")),
         chat_model=env.get("CHAT_MODEL", "gemma4:e4b-it-qat"),
         embed_model=env.get("EMBED_MODEL", "bge-m3"),
-        num_ctx=num_ctx,
+        num_ctx=_positive(env, "NUM_CTX", "4096"),
         enable_docs=env.get("ENABLE_DOCS", "0") == "1",
+        # OWASP session cheat sheet: 15-30 minutes idle for lower risk, 4-8 hours in total.
+        admin_idle_minutes=_positive(env, "ADMIN_IDLE_MINUTES", "30"),
+        admin_max_hours=_positive(env, "ADMIN_MAX_HOURS", "8"),
     )
