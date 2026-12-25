@@ -92,11 +92,11 @@ def test_too_many_pages(tmp_path):
         extract.extract(str(tmp_path / "a.pdf"), 1)
 
 
-def test_scanned_page_has_no_text(tmp_path):
+def test_page_with_only_a_small_picture_has_no_text(tmp_path):
     pdf = new_pdf()
     pdf.image(Image.new("RGB", (100, 100), "gray"), w=100)
     pdf.output(str(tmp_path / "a.pdf"))
-    with pytest.raises(Rejected, match="Scanned"):
+    with pytest.raises(Rejected, match="No text was found"):
         extract.extract(str(tmp_path / "a.pdf"), 10)
 
 

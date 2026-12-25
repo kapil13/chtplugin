@@ -18,6 +18,8 @@ import pdfplumber
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
+from app import ocr
+
 LEGACY_HINDI_FONTS = re.compile(r"kruti|devlys|chanakya|walkman|shusha|shivaji", re.I)
 # Kept: U+200C and U+200D, which Hindi spelling needs.
 INVISIBLE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufffe\uffff]")
@@ -146,7 +148,7 @@ def repeated_margins(pages, body) -> set[str]:
     for page in pages:
         # Large text is a title, such as "Chapter 2", even when every page starts with one.
         seen.update({re.sub(r"\d+", "#", l["text"]) for l in page["lines"]
-                     if in_margin(page, l) and l["size"] < body * 1.15})
+                     if in_margin(page, l) and (l.get("ocr") or l["size"] < body * 1.15)})
     return {text for text, n in seen.items() if n > len(pages) / 2}
 
 
@@ -175,12 +177,17 @@ def read_pages(path, first, last) -> list[dict]:
             page = document[index]
             textpage = page.get_textpage()
             lines, hidden = read_lines(page, textpage)
+            scanned = ocr.read_scan(page) if ocr.is_scan(page, lines) else False
+            if scanned:
+                lines = [{**line, "text": clean(line["text"])} for line in scanned]
             pages.append({
                 "lines": lines,
                 "tables": read_tables(plumber_page, textpage) if has_drawings(page) else [],
                 "height": page.get_size()[1],
                 "hidden": hidden,
                 "rotated": bool(plumber_page.rotation),
+                "ocr": bool(scanned),
+                "ocr_failed": scanned is None,
             })
             plumber_page.close()
             textpage.close()
@@ -192,7 +199,8 @@ def build_blocks(pages):
     sizes = Counter()
     for page in pages:
         for line in page["lines"]:
-            sizes[round(line["size"])] += len(line["text"])
+            if not line.get("ocr"):
+                sizes[round(line["size"])] += len(line["text"])
     body = sizes.most_common(1)[0][0] if sizes else 0
     margins = repeated_margins(pages, body)
 
@@ -200,7 +208,7 @@ def build_blocks(pages):
     for number, page in enumerate(pages, 1):
         items = [("table", bbox[1], rows) for bbox, rows in page["tables"]]
         for line in page["lines"]:
-            if (in_margin(page, line) and line["size"] < body * 1.15
+            if (in_margin(page, line) and (line.get("ocr") or line["size"] < body * 1.15)
                     and re.sub(r"\d+", "#", line["text"]) in margins):
                 continue
             if any(x0 <= line["x"] <= x1 and top - 2 <= (line["top"] + line["bottom"]) / 2 <= bottom + 2
@@ -237,7 +245,7 @@ def build_blocks(pages):
                 continue
             previous_table = None
             line = value
-            bigger = line["size"] >= body * 1.15
+            bigger = not line.get("ocr") and line["size"] >= body * 1.15
             bold_title = line["bold"] and len(line["text"]) < 80 and not line["text"].endswith((".", "।", ","))
             if (bigger and len(line["text"]) < 150) or bold_title:
                 flush()
@@ -263,8 +271,12 @@ def finish(pages: list[dict]) -> dict:
     if any(LEGACY_HINDI_FONTS.search(f) for f in fonts):
         raise Rejected("The PDF uses an old Hindi font (such as Kruti Dev). Save it again with a Unicode font.")
     blocks = build_blocks(pages)
+    unread = [n for n, page in enumerate(pages, 1) if page.get("ocr_failed")]
     if not blocks:
-        raise Rejected("No text was found. Scanned PDFs are not supported yet.")
+        if unread:
+            raise Rejected("This PDF is scanned and OCR could not run. Check that Tesseract and its "
+                           "Hindi and English languages are installed.")
+        raise Rejected("No text was found in this PDF.")
     everything = "\n".join(" ".join([*b["heading"], b["content"]]) for b in blocks)
 
     warnings = []
@@ -275,8 +287,13 @@ def finish(pages: list[dict]) -> dict:
     if broken > 0.01:
         warnings.append("Some Hindi words may be wrong. Check the text preview.")
     empty = [n for n, page in enumerate(pages, 1) if not page["lines"] and not page["tables"]]
+    scanned = sum(1 for page in pages if page.get("ocr"))
+    if scanned:
+        warnings.append(f"{scanned} page(s) were read by OCR. Check the text preview for mistakes.")
+    if unread:
+        warnings.append(f"OCR could not run on {len(unread)} scanned page(s), starting at page {unread[0]}.")
     if empty:
-        warnings.append(f"No text on {len(empty)} page(s), starting at page {empty[0]}. They may be scanned.")
+        warnings.append(f"No text on {len(empty)} page(s), starting at page {empty[0]}. They may be pictures.")
     if any(page["hidden"] for page in pages):
         warnings.append("Hidden or invisible text was removed.")
     if any(page["rotated"] for page in pages):

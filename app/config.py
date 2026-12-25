@@ -26,6 +26,8 @@ class Settings:
     extract_timeout: int
     pages_per_job: int
     worker_concurrency: int
+    tesseract_cmd: str
+    ocr_languages: str
 
 
 def _origin(name: str, value: str) -> str:
@@ -69,4 +71,6 @@ def load_settings(env=os.environ) -> Settings:
         extract_timeout=_number(env, "EXTRACT_TIMEOUT_SECONDS", "300"),  # per job
         pages_per_job=_number(env, "PAGES_PER_JOB", "25"),
         worker_concurrency=_number(env, "WORKER_CONCURRENCY", "1", minimum=0),
+        tesseract_cmd=env.get("TESSERACT_CMD") or "tesseract",
+        ocr_languages=env.get("OCR_LANGUAGES") or "hin+eng",
     )
