@@ -1,6 +1,6 @@
 # Retrieval: how it works and what was measured
 
-Search is in `app/search.py`. Answers are not built yet, and no web address calls search.
+Search is in `app/search.py`. Answering uses it ([ANSWERING.md](ANSWERING.md)); no web address calls it yet.
 
 ## How it works
 
