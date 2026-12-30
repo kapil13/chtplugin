@@ -21,6 +21,9 @@ class Settings:
     enable_docs: bool
     admin_idle_minutes: int
     admin_max_hours: int
+    max_upload_mb: int
+    max_pdf_pages: int
+    extract_timeout: int
 
 
 def _origin(name: str, value: str) -> str:
@@ -58,4 +61,8 @@ def load_settings(env=os.environ) -> Settings:
         # OWASP session cheat sheet: 15-30 minutes idle for lower risk, 4-8 hours in total.
         admin_idle_minutes=_positive(env, "ADMIN_IDLE_MINUTES", "30"),
         admin_max_hours=_positive(env, "ADMIN_MAX_HOURS", "8"),
+        # Starting values. Tested: 300 simple pages take about 30 s on a Linux test machine.
+        max_upload_mb=_positive(env, "MAX_UPLOAD_MB", "20"),
+        max_pdf_pages=_positive(env, "MAX_PDF_PAGES", "300"),
+        extract_timeout=_positive(env, "EXTRACT_TIMEOUT_SECONDS", "120"),
     )

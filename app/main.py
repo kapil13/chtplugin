@@ -1,5 +1,6 @@
 """FastAPI application. Run: uvicorn app.main:create_app --factory --env-file .env"""
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -8,12 +9,15 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.api import admin
+from app.api import documents as document_api  # noqa: F401, adds routes to admin
 from app.auth import Limiter
 from app.config import Settings, load_settings
 from app.db import connect, migrate
+from app.documents import Worker
 
 log = logging.getLogger("saarthiai")
-MAX_BODY = 64 * 1024  # the upload route will need its own, larger limit
+MAX_BODY = 64 * 1024
+UPLOAD_PATH = re.compile(rf"{admin.PATH}/documents(/\d+)?")
 ERROR_CODES = {
     401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed",
     413: "too_large", 429: "too_many_requests",
@@ -32,19 +36,21 @@ def setup_logging() -> None:
 class BodyLimit:
     """Refuse oversized request bodies, with or without a Content-Length header."""
 
-    def __init__(self, app, max_bytes: int):
-        self.app, self.max_bytes = app, max_bytes
+    def __init__(self, app, max_bytes: int, upload_bytes: int):
+        self.app, self.max_bytes, self.upload_bytes = app, max_bytes, upload_bytes
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        upload = scope["method"] in ("POST", "PUT") and UPLOAD_PATH.fullmatch(scope["path"])
+        max_bytes = self.upload_bytes if upload else self.max_bytes
         received = 0
 
         async def limited():
             nonlocal received
             message = await receive()
             received += len(message.get("body", b""))
-            if received > self.max_bytes:
+            if received > max_bytes:
                 raise HTTPException(413, "The request is too large.")
             return message
 
@@ -64,7 +70,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         for name in migrate(settings.database_url):
             log.info("applied migration %s", name)
+        worker = Worker(settings)
+        worker.start()
         yield
+        worker.stop()
 
     app = FastAPI(
         title="SaarthiAI",
@@ -89,7 +98,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def invalid(request: Request, exc: RequestValidationError):
         return error(422, "invalid_request", "The request is not valid.")
 
-    app.add_middleware(BodyLimit, max_bytes=MAX_BODY)
+    app.add_middleware(BodyLimit, max_bytes=MAX_BODY,
+                       upload_bytes=settings.max_upload_mb * 1024 * 1024)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
