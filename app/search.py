@@ -15,6 +15,24 @@ def vector_ids(conn, vector: list[float], model: str, limit: int) -> list[tuple[
     ).fetchall()
 
 
+def keyword_ids(conn, question: str, limit: int) -> list[tuple[int, float]]:
+    """(chunk id, score) for chunks sharing any word with the question. Rare words count more.
+
+    The `simple` setting keeps Hindi words whole and does no stemming. ts_rank is not used: it
+    cannot tell a rare word from "the" or "है".
+    """
+    # shortcut: splits every chunk into words on each search; add an indexed column if it gets slow.
+    return conn.execute(
+        "WITH c AS MATERIALIZED (SELECT c.id, tsvector_to_array(to_tsvector('simple', "
+        f"array_to_string(c.heading, ' ') || ' ' || c.content)) AS words {FROM}), "
+        "q AS (SELECT unnest(tsvector_to_array(to_tsvector('simple', %s))) AS word), "
+        "df AS (SELECT word, count(*) AS n FROM q JOIN c ON word = ANY(c.words) GROUP BY word) "
+        "SELECT c.id, sum(ln(1 + (SELECT count(*) FROM c)::float8 / df.n)) AS score "
+        "FROM df JOIN c ON df.word = ANY(c.words) GROUP BY c.id ORDER BY score DESC, c.id LIMIT %s",
+        (question, limit),
+    ).fetchall()
+
+
 def chunk_rows(conn, ids: list[int]) -> list[dict]:
     """The chunks with these ids, in the same order, with what an answer needs to cite them."""
     keys = ("id", "document", "page", "page_end", "heading", "content")
