@@ -8,7 +8,7 @@ from PIL import Image
 
 from app import extract
 from app.extract import Rejected
-from tests.pdfs import line, new_pdf, simple
+from tests.pdfs import handwritten, line, new_pdf, simple
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -119,6 +119,67 @@ def test_damaged_files(tmp_path, data):
 def test_clean_joins_halves_and_removes_invisible_characters():
     assert extract.clean("a\u200bb \ud83d\ude00 \u202ex \ud800") == "ab \U0001F600 x \ufffd"
     assert extract.clean("क\u094d\u200dष") == "क\u094d\u200dष"
+
+
+def chars(*words, size=10, spaced=True):
+    """(character, left, right, size, space before) for words given as (text, left); 5 wide each."""
+    return [(c, left + 5 * n, left + 5 * n + 5, size, spaced and n == 0 and i > 0)
+            for i, (text, left) in enumerate(words) for n, c in enumerate(text)]
+
+
+@pytest.mark.parametrize("given, expected", [
+    (chars(("at", 0), ("in", 40), ("8:30", 13)), "at 8:30 in"),  # listed out of order
+    (chars(("data", 0), (".", 20)), "data."),  # a stray space that is not on the page
+    (chars(("बजे", 0), ("बंद", 18), spaced=False), "बजे बंद"),  # a gap with no space
+    (chars(("open", 0), ("now", 23)), "open now"),
+    ([("क", 5, 10, 10, False), ("ि", 0, 5, 10, False)], "कि"),  # sign drawn left of its letter
+    ([(c, 8 * n, 8 * n + 5, 10, False) for n, c in enumerate("TITLE")], "TITLE"),  # letter-spaced
+])
+def test_join_chars(given, expected):
+    assert extract.join_chars(given) == expected
+
+
+def test_text_drawn_out_of_order_is_read_in_page_order(tmp_path):
+    # The number is drawn last, stepping back into the hole left for it.
+    path = handwritten(tmp_path / "a.pdf", "[(The fine is ) -900 (rupees per day.) 7845 (5)] TJ")
+    assert extract.extract(str(path), 1)["blocks"][0]["content"] == "The fine is 5 rupees per day."
+
+
+def test_a_visible_gap_without_a_space_separates_words(tmp_path):
+    # With wide letters pdfium does not count this gap as a space.
+    path = handwritten(tmp_path / "a.pdf", "[(closes) -250 (today)] TJ", width=2000)
+    assert extract.extract(str(path), 1)["blocks"][0]["content"] == "closes today"
+
+
+@pytest.mark.parametrize("font", ["helvetica", "times", "courier"])
+@pytest.mark.parametrize("align", ["L", "J"])
+def test_ordinary_text_is_unchanged(tmp_path, font, align):
+    text = ("Office hours: 9.30-17:00 (Mon-Fri). Fee Rs. 1,250/- e.g. for the 2nd year; "
+            "write to admin@example.org or see https://example.org/a_b?c=1. ") * 3
+    pdf = new_pdf()
+    pdf.set_font(font, size=11)
+    pdf.multi_cell(0, 6, text.strip(), align=align)
+    pdf.output(str(tmp_path / "a.pdf"))
+    assert extract.extract(str(tmp_path / "a.pdf"), 1)["blocks"][0]["content"] == text.strip()
+
+
+def test_turned_text_keeps_pdfium_order(tmp_path):
+    pdf = new_pdf()
+    with pdf.rotation(90, 50, 100):
+        pdf.text(50, 100, "Turned sideways text")
+    pdf.output(str(tmp_path / "a.pdf"))
+    assert "Turned sideways text" in str(extract.extract(str(tmp_path / "a.pdf"), 1)["blocks"])
+
+
+def test_two_columns_stay_in_order(tmp_path):
+    pdf = new_pdf()
+    # Written row by row across the page, the order that would mix two columns.
+    for n in range(4):
+        pdf.text(10, 40 + 6 * n, f"left {n} words,")
+        pdf.text(120, 40 + 6 * n, f"right {n} words,")
+    pdf.output(str(tmp_path / "a.pdf"))
+    text = " ".join(b["content"] for b in extract.extract(str(tmp_path / "a.pdf"), 1)["blocks"])
+    assert all(f"left {n} words," in text and f"right {n} words," in text for n in range(4))
 
 
 def test_runs_as_a_separate_process():
