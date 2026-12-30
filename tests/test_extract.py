@@ -79,6 +79,11 @@ def test_instruction_like_text_is_flagged(tmp_path):
     assert warnings == ["Text that looks like instructions to an AI is on page(s) 1."]
 
 
+@pytest.mark.parametrize("word, garbled", [("४५०", False), ("१२,०००", False), ("क्रमांक१२३", False), ("क5ल", True)])
+def test_hindi_digits_are_not_garbled_text(word, garbled):
+    assert bool(extract.GARBLED.search(word)) == garbled
+
+
 def test_old_hindi_font_is_refused():
     with pytest.raises(Rejected, match="old Hindi font"):
         extract.finish([{"lines": [{"font": "ABCDEF+KrutiDev010"}]}])

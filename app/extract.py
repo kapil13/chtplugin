@@ -25,7 +25,7 @@ LEGACY_HINDI_FONTS = re.compile(r"kruti|devlys|chanakya|walkman|shusha|shivaji",
 INVISIBLE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufffe\uffff]")
 DEVANAGARI_WORD = re.compile(r"\S*[\u0900-\u097f]\S*")
 # A symbol in the middle of a Hindi word, or a word starting with a vowel sign.
-GARBLED = re.compile(r"[\u0900-\u097f][%*(;<=>@\[\\^~\t\x00-\x1f\ufffd\d][\u0900-\u097f]|^[\u093a-\u094f]")
+GARBLED = re.compile(r"[\u0900-\u097f][%*(;<=>@\[\\^~\t\x00-\x1f\ufffd0-9][\u0900-\u097f]|^[\u093a-\u094f]")
 SUSPICIOUS = re.compile(
     r"(ignore|disregard|forget)\b.{0,30}\b(previous|above|earlier|prior|all)\b.{0,20}\b(instructions?|rules|prompt)"
     r"|system prompt|you are now\b|do not (tell|inform) the user|<\|?(system|im_start)"
