@@ -1,6 +1,6 @@
-"""Amounts and dates: check they were copied from the source, then show them in digits.
+"""Amounts and dates: check their values are the source's, then show them in digits.
 
-The model only copies. Turning number words into digits is done here, and only when it is certain;
+The model is asked to copy. Turning number words into digits is done here, and only when it is certain;
 otherwise the document's words stay.
 """
 import re
@@ -73,7 +73,7 @@ VALUES.update(ROMANISED)
 MULTIPLIERS = {key(w): n for n, words in _MULTIPLIER_WORDS.items() for w in words.split()}
 FRACTIONS = {key(w): kind for w, kind in _FRACTION_WORDS.items()}
 WHOLES = {key(w): n for w, n in _WHOLE_WORDS.items()}
-MONTHS = {key(w) for w in _MONTHS.split()}
+MONTHS = {key(w): n % 12 + 1 for n, w in enumerate(_MONTHS.split())}
 NUMBER_KEYS = {*VALUES, *MULTIPLIERS, *FRACTIONS, *WHOLES, "million", "billion"}
 TIME_WORDS = {key("बजे"), "baje"}
 
@@ -123,16 +123,6 @@ def _checkable(words: list[str]) -> bool:
     if all(w in MONTHS for w in words):
         return False
     return not (len(words) == 1 and words[0] in _AMBIGUOUS)
-
-
-def not_copied(reply: str, sources: list[str]) -> list[str]:
-    """Numbers and dates in the reply that no source writes that way.
-
-    A whole run must match: "सात हजार" is not a copy of "सात हजार पाँच सौ".
-    """
-    written = {tuple(r["words"]) for text in sources for r in runs(text)}
-    return [reply[r["start"]:r["end"]] for r in runs(reply)
-            if _checkable(r["words"]) and tuple(r["words"]) not in written]
 
 
 def _value(words: list[str]):
@@ -201,7 +191,7 @@ def _digits(run: dict, time: bool) -> str | None:
     if not words or all(w[0].isdigit() for w in words) or not _checkable(words):
         return None
     months = len(run["words"]) - len(words)
-    if months and (months > 1 or MONTHS & {run["words"][0], run["words"][-1]} == set()):
+    if months and (months > 1 or not MONTHS.keys() & {run["words"][0], run["words"][-1]}):
         return None
     if any(w in ROMANISED for w in words) and any(w in MULTIPLIERS for w in words) \
             and not (run["after"] in _AFTER_ROMANISED and (run["after"] or run["ends_clause"])):
@@ -247,3 +237,33 @@ def to_digits(reply: str, sources: list[str]) -> str:
             shown = f"{month[0]} {shown}" if month.start() == 0 else f"{shown} {month[0]}"
         reply = reply[:r["start"]] + shown + reply[r["end"]:]
     return reply
+
+
+def _meanings(run: dict) -> set:
+    """What a run stands for, so that "आठ" and "8", or "battis hazaar" and "बत्तीस हजार", are equal.
+
+    Words that are not one clear number stand only for themselves.
+    """
+    months = tuple(MONTHS[w] for w in run["words"] if w in MONTHS)
+    words = [w for w in run["words"] if w not in MONTHS]
+    if len(words) == 1 and words[0][0].isdigit():
+        number = words[0].removesuffix(":00")
+        return {(float(number) if re.fullmatch(r"\d+(\.\d+)?", number) else number, months)}
+    value = _value(words)
+    if not value:
+        return {(tuple(words), months)}
+    number, fraction = value
+    found = {(float(number + {"half": 0.5, "quarter": 0.25, "less": -0.25}.get(fraction, 0)), months)}
+    if run["after"] in TIME_WORDS and (clock := _digits({**run, "words": words}, True)):
+        found.add((clock, months))  # साढ़े नौ बजे is also 9:30
+    return found
+
+
+def not_copied(reply: str, sources: list[str]) -> list[str]:
+    """Numbers and dates in the reply whose value no source has.
+
+    A whole run must match: "सात हजार" is not "सात हजार पाँच सौ".
+    """
+    known = set().union(*(_meanings(r) for text in sources for r in runs(text)))
+    return [reply[r["start"]:r["end"]] for r in runs(reply)
+            if _checkable(r["words"]) and not _meanings(r) & known]

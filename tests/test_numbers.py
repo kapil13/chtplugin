@@ -86,25 +86,32 @@ SOURCE = ["वार्षिक फीस बत्तीस हजार र�
           "बस पास सात हजार पाँच सौ रुपये। Deposit Rs. 2,500."]
 
 
+SOURCE = ["वार्षिक फीस बत्तीस हजार रुपये है। अंतिम तिथि 15 July है। Course: BSc | Tuition fee: 18750",
+          "बस पास सात हजार पाँच सौ रुपये। Deposit Rs. 2,500.",
+          "रात का खाना आठ बजे से नौ बजे तक। गेट साढ़े नौ बजे बंद होता है। विलंब शुल्क ढाई सौ रुपये।"]
+
+
 @pytest.mark.parametrize("reply", [
     "Fees बत्तीस हजार rupaye hai [1].", "बत्तीस हज़ार रुपये", "15 July तक [1]", "१५ July", "BSc fee 18750 [1]",
     "सात हजार पाँच सौ", "Deposit 2500", "कोई एक विद्यार्थी", "You may apply [2].",
+    # the same value written another way
+    "battis hazaar", "32,000 rupaye", "thirty-two thousand", "15 जुलाई", "July 15", "8 baje se 9 baje",
+    "8:00 बजे", "9:30 बजे", "saade nau baje", "7,500", "saat hazaar paanch sau", "250 rupees", "dhai sau",
+    "do hazaar paanch sau",
 ])
-def test_copied(reply):
+def test_same_value(reply):
     assert not_copied(reply, SOURCE) == []
 
 
 @pytest.mark.parametrize("reply, wrong", [
-    ("battar hazaar rupaye", ["battar hazaar"]),
-    ("battis hazaar", ["battis hazaar"]),
-    ("32,000 rupaye", ["32,000"]),
-    ("thirty-two thousand", ["thirty-two thousand"]),
+    ("battar hazaar rupaye", ["hazaar"]),  # "battar" is no number at all; the "hazaar" gives it away
+    ("72,000 rupaye", ["72,000"]),
     ("सात हजार रुपये", ["सात हजार"]),
-    ("15 जुलाई", ["15 जुलाई"]),
     ("16 July", ["16 July"]),
+    ("15 August", ["15 August"]),
+    ("10:30 बजे", ["10:30"]),
     ("BSc fee 18,570", ["18,570"]),
+    ("fee 2,05,000", ["2,05,000"]),
 ])
-def test_not_copied(reply, wrong):
-    if reply == "battar hazaar rupaye":
-        wrong = ["hazaar"]  # "battar" is no number at all; the "hazaar" gives it away
+def test_different_value(reply, wrong):
     assert not_copied(reply, SOURCE) == wrong
