@@ -195,15 +195,31 @@ def test_turned_text_keeps_pdfium_order(tmp_path):
     assert "Turned sideways text" in str(extract.extract(str(tmp_path / "a.pdf"), 1)["blocks"])
 
 
-def test_two_columns_stay_in_order(tmp_path):
+def row_by_row(tmp_path, left, right):
+    """A page written into the file one row at a time, across both sides."""
     pdf = new_pdf()
-    # Written row by row across the page, the order that would mix two columns.
-    for n in range(4):
-        pdf.text(10, 40 + 6 * n, f"left {n} words,")
-        pdf.text(120, 40 + 6 * n, f"right {n} words,")
+    for n, (a, b) in enumerate(zip(left, right)):
+        pdf.text(10, 40 + 6 * n, a)
+        if b:
+            pdf.text(120, 40 + 6 * n, b)
     pdf.output(str(tmp_path / "a.pdf"))
-    text = " ".join(b["content"] for b in extract.extract(str(tmp_path / "a.pdf"), 1)["blocks"])
-    assert all(f"left {n} words," in text and f"right {n} words," in text for n in range(4))
+    result = extract.extract(str(tmp_path / "a.pdf"), 1)
+    return " ".join(b["content"] for b in result["blocks"]), " ".join(result["warnings"])
+
+
+def test_two_columns_stay_in_order(tmp_path):
+    left = [f"The library rule {n} is here." for n in range(4)]
+    right = [f"The hostel rule {n} is here." for n in range(3)] + [""]  # one column ends first
+    text, warnings = row_by_row(tmp_path, left, right)
+    assert text == " ".join(left + right).strip()
+    assert "re-ordered" in warnings
+
+
+def test_short_cells_stay_row_by_row(tmp_path):
+    # A table without borders looks like columns, but each row belongs together.
+    text, warnings = row_by_row(tmp_path, ["BA 120", "BCom 90", "BSc 60"], ["1100", "1250", "1400"])
+    assert text == "BA 120 1100 BCom 90 1250 BSc 60 1400"
+    assert "without borders" in warnings
 
 
 def test_runs_as_a_separate_process():

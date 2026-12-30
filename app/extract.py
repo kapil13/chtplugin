@@ -141,19 +141,73 @@ def line_text(textpage, text, indices) -> str | None:
     return join_chars(chars)
 
 
-def read_lines(page, textpage):
-    """Visible lines in reading order, and whether any hidden text was dropped."""
+def columns_in_order(rows, tables, height):
+    """Left column before the right, for a PDF that stores its page row by row.
+    rows: the words of each line. Returns the rows and which of "reordered", "unsure" applied."""
+    def gaps(row):  # empty stretches too wide to be a space between words
+        words = sorted(row, key=lambda w: w[1][0])
+        return [(a[1][2], b[1][0]) for a, b in zip(words, words[1:]) if b[1][0] - a[1][2] > 2 * a[2]]
+
+    def in_table(row):
+        x = (min(w[1][0] for w in row) + max(w[1][2] for w in row)) / 2
+        y = height - (min(w[1][1] for w in row) + max(w[1][3] for w in row)) / 2
+        return any(x0 <= x <= x1 and top <= y <= bottom for x0, top, x1, bottom in tables)
+
+    def follows(above, row):
+        space = min(w[1][1] for w in above) - max(w[1][3] for w in row)
+        return -row[0][2] < space <= 2 * row[0][2]
+
+    out, flags, i = [], set(), 0
+    while i < len(rows):
+        found = [] if in_table(rows[i]) else gaps(rows[i])
+        if not found:
+            out.append(rows[i])
+            i += 1
+            continue
+        (low, high), split, end = found[0], [i], i + 1
+        while end < len(rows) and follows(rows[end - 1], rows[end]) and not in_table(rows[end]):
+            shared = [(max(low, a), min(high, b)) for a, b in gaps(rows[end]) if max(low, a) < min(high, b)]
+            middle = (low + high) / 2
+            if shared:
+                low, high = shared[0]
+                split.append(end)
+            elif not (all(w[1][2] < middle for w in rows[end]) or all(w[1][0] > middle for w in rows[end])):
+                break  # a line across the whole page ends the columns
+            end += 1
+        if len(split) < 3:
+            out.append(rows[i])
+            i += 1
+            continue
+        middle = (low + high) / 2
+        sides = [[[w for w in row if (w[1][0] < middle) == left] for row in rows[i:end]] for left in (True, False)]
+        # shortcut: two columns of sentences only. Short cells or a third column are left as they
+        # are; use real layout detection if the organisation's documents need more.
+        prose = all(len(gaps(rows[n])) == 1 for n in split) and all(
+            median(len(side[n - i]) for n in split) >= 4 for side in sides)
+        out += [row for side in sides for row in side if row] if prose else rows[i:end]
+        flags.add("reordered" if prose else "unsure")
+        i = end
+    return out, sorted(flags)
+
+
+def read_lines(page, textpage, tables=()):
+    """Visible lines in reading order, whether any hidden text was dropped, and what was
+    done about columns. tables: their boxes from the top, which are left alone."""
     count = textpage.count_chars()
     if not count:
-        return [], False
+        return [], False, []
     text = "".join(chr(raw.FPDFText_GetUnicode(textpage, i)) for i in range(count))
     width, height = page.get_size()
     image = page.render(scale=1, grayscale=True).to_pil().convert("L")
-    lines, hidden, words = [], False, []
+    rows, hidden, words = [], False, []
 
     def end_line():
         if words:
-            lines.append({
+            rows.append(words[:])
+            words.clear()
+
+    def as_line(words):
+        return {
                 "text": clean(line_text(textpage, text, [i for w in words for i in w[5]])
                               or " ".join(w[0] for w in words)),
                 "size": median(w[2] for w in words),
@@ -162,8 +216,7 @@ def read_lines(page, textpage):
                 "bottom": height - min(w[1][1] for w in words),
                 "x": sum(w[1][0] + w[1][2] for w in words) / (2 * len(words)),
                 "font": words[0][4],
-            })
-            words.clear()
+            }
 
     for match in re.finditer(r"[^\s]+|\n", text):
         if match.group() == "\n":
@@ -192,7 +245,9 @@ def read_lines(page, textpage):
         bold = raw.FPDFText_GetFontWeight(textpage, first) >= 600 or "bold" in font.lower()
         words.append((match.group(), box, size, bold, font, range(*match.span())))
     end_line()
-    return [line for line in lines if line["text"]], hidden
+    rows, flags = columns_in_order(rows, tables, height)
+    lines = [as_line(row) for row in rows]
+    return [line for line in lines if line["text"]], hidden, flags
 
 
 def cell_text(textpage, text, centres, left, bottom, right, top) -> str:
@@ -284,9 +339,9 @@ def read_pages(path, first, last) -> list[dict]:
         for index, plumber_page in zip(range(first, last), plumber.pages):
             page = document[index]
             textpage = page.get_textpage()
-            lines, hidden = read_lines(page, textpage)
-            scanned = ocr.read_scan(page) if ocr.is_scan(page, lines) else False
             tables = read_tables(plumber_page, textpage) if has_drawings(page) else []
+            lines, hidden, columns = read_lines(page, textpage, [box for box, _ in tables])
+            scanned = ocr.read_scan(page) if ocr.is_scan(page, lines) else False
             if scanned:
                 lines = [{**line, "text": clean(line["text"])} for line in scanned["lines"]]
                 tables += [(box, [[clean(cell) for cell in row] for row in rows])
@@ -294,6 +349,7 @@ def read_pages(path, first, last) -> list[dict]:
             pages.append({
                 "lines": lines,
                 "tables": tables,
+                "columns": [] if scanned else columns,
                 "table_unread": bool(scanned) and scanned["table_unread"],
                 "doubtful": bool(scanned) and scanned["doubtful"],
                 "height": page.get_size()[1],
@@ -403,6 +459,13 @@ def finish(pages: list[dict]) -> dict:
     if lost:
         warnings.append(f"A table on page(s) {', '.join(map(str, lost))} could not be read as a table, "
                         "so its values may be out of place. Check the text preview.")
+    for flag, message in (
+            ("reordered", "Text in two columns on page(s) {} was re-ordered. Check the text preview."),
+            ("unsure", "Page(s) {} may have columns or a table without borders. "
+                       "Check the order in the text preview.")):
+        found = [n for n, page in enumerate(pages, 1) if flag in page.get("columns", ())]
+        if found:
+            warnings.append(message.format(", ".join(map(str, found))))
     doubtful = [n for n, page in enumerate(pages, 1) if page.get("doubtful")]
     if doubtful:
         warnings.append(f"Some numbers on page(s) {', '.join(map(str, doubtful))} may have been read "
