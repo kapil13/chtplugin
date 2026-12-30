@@ -6,7 +6,7 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from app import extract
+from app import extract, ocr
 from tests.pdfs import line, new_pdf
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -32,6 +32,18 @@ def english():
     image = Image.new("L", (1240, 1754), 255)
     ImageDraw.Draw(image).text((100, 300), "The library opens at eight.", fill=0, font=ImageFont.load_default(48))
     return image
+
+
+@pytest.mark.parametrize("read, expected", [
+    ("मना है |", "मना है।"),
+    ("विषय है|", "विषय है।"),
+    ("है । अगला वाक्य है |", "है । अगला वाक्य है।"),
+    ("Theory | 3 hours", "Theory | 3 hours"),
+    ("Total |", "Total |"),
+    ("शुल्क | 450", "शुल्क | 450"),
+])
+def test_a_bar_at_the_end_of_hindi_is_a_full_stop(read, expected):
+    assert ocr.fix_danda(read) == expected
 
 
 @needs("eng")

@@ -1,6 +1,7 @@
 """Text from scanned pages, using the Tesseract program. Runs inside the extractor process."""
 import io
 import os
+import re
 import subprocess
 
 import pypdfium2.raw as raw
@@ -8,6 +9,13 @@ import pypdfium2.raw as raw
 DPI = 200  # in our generated test pages, 150-300 dpi gave similar accuracy
 MAX_SIDE = 4000  # pixels, so a poster-sized page cannot use huge amounts of memory
 FEW_CHARS = 50  # a scan may still carry a typed page number or stamp
+# Tesseract often reads the Hindi full stop as a bar.
+# shortcut: only at the end of a line; a bar in mid-line may be a real separator.
+BAR_AFTER_HINDI = re.compile(r"(?<=[\u0900-\u0963\u0971-\u097f]) ?\|$")
+
+
+def fix_danda(text: str) -> str:
+    return BAR_AFTER_HINDI.sub("\u0964", text)
 
 
 def is_scan(page, lines) -> bool:
@@ -49,7 +57,7 @@ def read_scan(page) -> list[dict] | None:
         left = min(int(w[6]) for w in words) / scale
         right = max(int(w[6]) + int(w[8]) for w in words) / scale
         result.append({
-            "text": " ".join(w[11] for w in words),
+            "text": fix_danda(" ".join(w[11] for w in words)),
             # Box height, not a font size: OCR lines are never taken as headings.
             "size": bottom - top, "bold": False, "top": top, "bottom": bottom,
             "x": (left + right) / 2, "font": "", "ocr": True,
