@@ -286,15 +286,19 @@ def read_pages(path, first, last) -> list[dict]:
             textpage = page.get_textpage()
             lines, hidden = read_lines(page, textpage)
             scanned = ocr.read_scan(page) if ocr.is_scan(page, lines) else False
+            tables = read_tables(plumber_page, textpage) if has_drawings(page) else []
             if scanned:
-                lines = [{**line, "text": clean(line["text"])} for line in scanned]
+                lines = [{**line, "text": clean(line["text"])} for line in scanned["lines"]]
+                tables += [(box, [[clean(cell) for cell in row] for row in rows])
+                           for box, rows in scanned["tables"]]
             pages.append({
                 "lines": lines,
-                "tables": read_tables(plumber_page, textpage) if has_drawings(page) else [],
+                "tables": tables,
+                "table_unread": bool(scanned) and scanned["table_unread"],
                 "height": page.get_size()[1],
                 "hidden": hidden,
                 "rotated": bool(plumber_page.rotation),
-                "ocr": bool(scanned),
+                "ocr": bool(scanned and (scanned["lines"] or scanned["tables"])),
                 "ocr_failed": scanned is None,
             })
             plumber_page.close()
@@ -394,6 +398,10 @@ def finish(pages: list[dict]) -> dict:
         raise Rejected("The Hindi text in this PDF cannot be read correctly. Export it again from the original file.")
     if broken > 0.01:
         warnings.append("Some Hindi words may be wrong. Check the text preview.")
+    lost = [n for n, page in enumerate(pages, 1) if page.get("table_unread")]
+    if lost:
+        warnings.append(f"A table on page(s) {', '.join(map(str, lost))} could not be read as a table, "
+                        "so its values may be out of place. Check the text preview.")
     empty = [n for n, page in enumerate(pages, 1) if not page["lines"] and not page["tables"]]
     scanned = sum(1 for page in pages if page.get("ocr"))
     if scanned:

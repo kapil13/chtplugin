@@ -61,3 +61,33 @@ def test_no_row_of_a_bordered_table_is_lost(tmp_path, monkeypatch, merged, tilt)
     monkeypatch.setenv("OCR_LANGUAGES", "eng")
     text = str(extract.extract(scan(tmp_path, page(merged=merged, tilt=tilt)), 1)["blocks"])
     assert all(value in text for row in ROWS[1:] for value in row)
+
+
+@needs("eng")
+@pytest.mark.parametrize("tilt", [0, 0.8])
+def test_scanned_table_keeps_each_value_with_its_column(tmp_path, monkeypatch, tilt):
+    monkeypatch.setenv("OCR_LANGUAGES", "eng")
+    result = extract.extract(scan(tmp_path, page(tilt=tilt)), 1)
+    assert [b["kind"] for b in result["blocks"]] == ["text", "table"]
+    assert result["blocks"][1]["content"] == (
+        "Course: BA | Seats: 120 | Fee: 12000\nCourse: BSc | Seats: 60 | Fee: 18750")
+
+
+@needs("eng")
+def test_unreadable_table_keeps_its_text_and_warns(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCR_LANGUAGES", "eng")
+    result = extract.extract(scan(tmp_path, page(merged=True)), 1)
+    assert "18750" in str(result["blocks"])
+    assert any("could not be read as a table" in w for w in result["warnings"])
+
+
+@needs("eng")
+def test_a_table_fault_does_not_lose_the_page(tmp_path, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("broken")
+
+    monkeypatch.setenv("OCR_LANGUAGES", "eng")
+    monkeypatch.setattr(grid, "find_tables", broken)
+    result = extract.extract(scan(tmp_path, page()), 1)
+    assert "18750" in str(result["blocks"])
+    assert any("could not be read as a table" in w for w in result["warnings"])
