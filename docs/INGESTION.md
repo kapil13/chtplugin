@@ -77,6 +77,15 @@ Peak memory: Ollama (BGE-M3) 1.27 GB, PostgreSQL at most 196 MB (added working s
 
 Small PDFs (typed English, typed Hindi, mixed, tables, two columns, scanned, numbers) were ready in 2.2 to 3.5 s. Damaged and password-protected files failed with a reason, and a duplicate upload was refused (409). The server was killed with 304 of 666 chunks embedded: ready 374 s after the restart, 666 chunks, 666 embeddings, none written again.
 
+#### Two columns, uploaded through the API
+
+Two made-up PDFs with different text in each column:
+
+- Printed by Chrome from a two-column layout (2 pages, English and Hindi): **correct order**, the whole left column then the right, each under its own heading. One Hindi heading got an extra space (`परी क्षा`).
+- Written into the file row by row across both columns (1 page, English): **wrong order**. The two columns were mixed line by line, both headings joined as "Library Hostel", and no warning was shown.
+
+So the order follows how the PDF was written, not how the page looks. `test_two_columns_stay_in_order` uses the row-by-row kind but only checks that the sentences are present, not their order.
+
 **Unknown:** OCR accuracy on real scans, table quality on real documents, embedding time for real documents, a kill during reading, Ollama stopping during a run.
 
 ## 5. Benchmark plan and targets
