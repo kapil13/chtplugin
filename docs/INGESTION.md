@@ -86,7 +86,7 @@ python -m scripts.benchmark page.pdf --truth page.txt
 ## 6. Risks and trade-offs
 
 - Generated test pages make OCR and table results look better than real ones will.
-- Tables inside scans and tables without borders are not detected. Headings are not detected on scanned pages.
+- Tables inside scans are read only when every cell has ruled borders; tables without borders are not detected. Headings are not detected on scanned pages.
 - Chunk size is counted in characters and has not been tuned.
 - After a crash, the job waits for its lock to run out (6 minutes with the default time limit).
 - Workers on a second machine would need a shared data folder.
