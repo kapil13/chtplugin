@@ -1,6 +1,6 @@
 # Retrieval: how it works and what was measured
 
-Search is in `app/search.py`. Answering uses it ([ANSWERING.md](ANSWERING.md)); no web address calls it yet.
+Search is in `app/search.py`. Answering uses its meaning search only ([ANSWERING.md](ANSWERING.md)); no web address calls it yet.
 
 ## How it works
 
