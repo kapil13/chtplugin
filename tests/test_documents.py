@@ -100,7 +100,7 @@ def test_upload_process_preview_delete(env):
 
 @pytest.mark.parametrize("method, path", [
     ("GET", API), ("POST", API + "?filename=a.pdf"), ("PUT", API + "/1?filename=a.pdf"),
-    ("GET", API + "/1/text"), ("POST", API + "/1/retry"), ("DELETE", API + "/1"),
+    ("GET", API + "/1/text"), ("GET", API.replace("documents", "ingestion")), ("POST", API + "/1/retry"), ("DELETE", API + "/1"),
 ])
 def test_every_endpoint_needs_login(env, method, path):
     stranger = TestClient(env.app, headers={"Origin": "http://testserver"})
@@ -367,6 +367,18 @@ def test_finished_batches_are_not_embedded_again(database_url, tmp_path, monkeyp
     env.work()
     assert sent == ["one", "two"]
     assert env.listing()[0]["status"] == "ready"
+
+
+def test_ingestion_status_shows_stuck_work(env):
+    url = API.replace("documents", "ingestion")
+    env.upload(env.pdf("one"))
+    env.sql("UPDATE jobs SET run_after = now() - interval '90 seconds'")
+    status = env.client.get(url).json()
+    assert status["documents"] == {"pending": 1}
+    assert status["jobs"] == [{"kind": "plan", "status": "pending", "count": 1}]
+    assert status["oldest_waiting_seconds"] >= 90 and status["expired_locks"] == 0
+    env.work()
+    assert env.client.get(url).json()["jobs"] == []
 
 
 def test_failure_while_saving_leaves_no_partial_blocks(env, monkeypatch):

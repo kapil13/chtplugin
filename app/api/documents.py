@@ -135,6 +135,26 @@ def preview(document_id: int, request: Request):
     return [dict(zip(("page", "kind", "heading", "content"), row)) for row in rows]
 
 
+@private.get("/ingestion")
+def ingestion_status(request: Request):
+    """Is work moving? Counts only, no document content."""
+    with connect(request.app.state.settings.database_url) as conn:
+        documents_by_status = dict(conn.execute("SELECT status, count(*) FROM documents GROUP BY status"))
+        jobs = conn.execute(
+            "SELECT kind, status, count(*) FROM jobs WHERE status <> 'done' GROUP BY 1, 2 ORDER BY 1, 2"
+        ).fetchall()
+        oldest, stuck = conn.execute(
+            "SELECT extract(epoch FROM now() - min(run_after) FILTER (WHERE status = 'pending' AND run_after <= now()))::int, "
+            "count(*) FILTER (WHERE status = 'running' AND locked_until < now()) FROM jobs"
+        ).fetchone()
+    return {
+        "documents": documents_by_status,
+        "jobs": [{"kind": k, "status": s, "count": n} for k, s, n in jobs],
+        "oldest_waiting_seconds": oldest,  # keeps growing if no worker is running
+        "expired_locks": stuck,
+    }
+
+
 @private.post("/documents/{document_id}/retry")
 def retry(document_id: int, request: Request):
     with connect(request.app.state.settings.database_url) as conn:
