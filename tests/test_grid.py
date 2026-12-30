@@ -1,0 +1,48 @@
+"""Tables on scanned pages."""
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+
+from app import grid
+
+ROWS = [["Course", "Seats", "Fee"], ["BA", "120", "12000"], ["BSc", "60", "18750"]]
+
+
+def page(rows=ROWS, merged=False, tilt=0.0):
+    """A scanned page: a sentence, then a ruled table."""
+    image = Image.new("L", (1654, 2339), 255)
+    draw, font = ImageDraw.Draw(image), ImageFont.load_default(34)
+    draw.text((150, 200), "Fees are paid every year.", fill=0, font=font)
+    xs, ys = [150, 600, 1000, 1400], [400 + 90 * n for n in range(len(rows) + 1)]
+    for y in ys:
+        draw.line([(xs[0], y), (xs[-1], y)], fill=0, width=3)
+    for n, x in enumerate(xs):
+        top = ys[1] if merged and n == 2 else ys[0]  # the first row spans two columns
+        draw.line([(x, top), (x, ys[-1])], fill=0, width=3)
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            draw.text((xs[c] + 30, ys[r] + 25), value, fill=0, font=font)
+    return image.rotate(tilt, Image.Resampling.BICUBIC, fillcolor=255) if tilt else image
+
+
+def found(image):
+    angle = grid.skew(image)
+    return grid.find_tables(image.rotate(angle, fillcolor=255) if angle else image, 200)
+
+
+@pytest.mark.parametrize("tilt", [0, 0.6, -1.4])
+def test_a_complete_grid_is_found_even_when_the_scan_is_tilted(tilt):
+    tables, unread = found(page(tilt=tilt))
+    assert [(len(t.xs), len(t.ys)) for t in tables] == [(4, 4)] and not unread
+
+
+def test_merged_cells_are_reported_not_guessed():
+    assert found(page(merged=True)) == ([], True)
+
+
+def test_underlines_and_frames_are_not_tables():
+    image = Image.new("L", (1654, 2339), 255)
+    draw = ImageDraw.Draw(image)
+    for y in (300, 360, 420):
+        draw.line([(150, y), (1400, y)], fill=0, width=3)
+    draw.rectangle([150, 600, 1400, 900], outline=0, width=3)
+    assert found(image) == ([], False)
