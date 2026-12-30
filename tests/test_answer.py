@@ -49,3 +49,12 @@ def test_no_ready_documents_does_not_ask_the_model(conn, model):  # noqa: F811
 
 def test_citation_forms():
     assert answer.cited("a [1, 2] b [ 3 ] c [0] d [12]", 3) == [1, 2, 3]
+
+
+def test_uses_meaning_search_only(conn, model):  # noqa: F811
+    for n in range(5):
+        add(conn, f"close {n}", vec(1))
+    add(conn, "badminton", vec(0, 1))  # only a keyword search would pick this one
+    model["reply"] = "NOT_FOUND"
+    answer.answer(conn, "badminton", SETTINGS)
+    assert "badminton\n" not in model["asked"].split("Question:")[0]
