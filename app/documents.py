@@ -46,6 +46,7 @@ def run_extractor(settings: Settings, *args) -> dict:
     """Open the PDF in a separate process, so a hostile file cannot hang or crash the worker."""
     # The process that opens untrusted files does not get the database password.
     env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    env.update(TESSERACT_CMD=settings.tesseract_cmd, OCR_LANGUAGES=settings.ocr_languages)
     try:
         done = subprocess.run(
             [sys.executable, "-m", "app.extract", *map(str, args)],
