@@ -1,10 +1,14 @@
 """Text from scanned pages, using the Tesseract program. Runs inside the extractor process."""
 import io
+import logging
 import os
 import re
 import subprocess
 
 import pypdfium2.raw as raw
+from PIL import Image
+
+from app import grid
 
 DPI = 200  # in our generated test pages, 150-300 dpi gave similar accuracy
 MAX_SIDE = 4000  # pixels, so a poster-sized page cannot use huge amounts of memory
@@ -33,8 +37,15 @@ def is_scan(page, lines) -> bool:
 def read_scan(page) -> list[dict] | None:
     """Lines found on the page, or None if Tesseract could not run."""
     scale = min(DPI / 72, MAX_SIDE / max(page.get_size()))
+    image = page.render(scale=scale, grayscale=True).to_pil().convert("L")
+    try:
+        angle = grid.skew(image)
+        level = image.rotate(angle, Image.Resampling.BICUBIC, fillcolor=255) if angle else image
+        image = grid.erase_borders(level, round(scale * 72)) or image
+    except Exception:  # only a cleanup: the page as scanned must still be read
+        logging.getLogger("saarthiai").exception("border removal failed")
     png = io.BytesIO()
-    page.render(scale=scale, grayscale=True).to_pil().save(png, "PNG", compress_level=1)
+    image.save(png, "PNG", compress_level=1)
     command = [os.environ.get("TESSERACT_CMD", "tesseract"), "stdin", "stdout",
                "-l", os.environ.get("OCR_LANGUAGES", "hin+eng"), "tsv"]
     try:

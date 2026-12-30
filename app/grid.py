@@ -4,7 +4,7 @@ import re
 from itertools import groupby
 from typing import NamedTuple
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 DARK = 160  # grey level below which a pixel counts as ink
 NEAR = 8  # pixels within which two line ends or positions are the same
@@ -87,3 +87,27 @@ def find_tables(image, dpi) -> tuple[list[Table], bool]:
                 tables = [t for t in tables if t != table]
                 break
     return tables, irregular
+
+
+def erase_borders(image, dpi):
+    """The page without the lines of boxes and tables, or None if it has none. OCR can skip
+    whole rows of a bordered table. Lone underlines stay: they often cross Hindi vowel signs."""
+    ink = image.point(lambda v: 1 if v < DARK else 0)
+    across = segments(ink, dpi)
+    down = segments(ink.transpose(Image.Transpose.TRANSPOSE), dpi // 2)
+    crossed, upright = set(), []
+    for x, top, bottom in down:
+        touching = {(y, a, b) for y, a, b in across
+                    if top - NEAR <= y <= bottom + NEAR and a - NEAR <= x <= b + NEAR}
+        if touching:
+            crossed |= touching
+            upright.append((x, top, bottom))
+    if not upright:
+        return None
+    clean = image.copy()
+    draw = ImageDraw.Draw(clean)
+    for x, top, bottom in upright:
+        draw.line([(x, top - 4), (x, bottom + 4)], fill=255, width=9)
+    for y, a, b in crossed:
+        draw.line([(a - 4, y), (b + 4, y)], fill=255, width=9)
+    return clean
