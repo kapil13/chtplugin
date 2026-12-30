@@ -8,13 +8,14 @@ import psycopg
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
-from app import documents
+from app import documents, queue
 from app.api.admin import private, require_admin
 from app.db import connect
 
 log = logging.getLogger("saarthiai")
 COLUMNS = ("id", "filename", "size_bytes", "status", "error", "warnings", "pages",
-           "attempts", "replaces_id", "created_at")
+           "replaces_id", "created_at")
+PROGRESS = ("stage", "parts_done", "parts_total")
 
 
 def clean_filename(name: str) -> str:
@@ -78,6 +79,7 @@ def add(settings, filename: str, name: str, sha256: str, size: int, replaces: in
             if not row:
                 same = conn.execute("SELECT id FROM documents WHERE sha256 = %s", (sha256,)).fetchone()
                 raise HTTPException(409, f"This file is already uploaded (document {same[0]}).")
+            queue.add(conn, row[0], "plan")  # in the same transaction, so no upload is forgotten
     except psycopg.errors.UniqueViolation:  # two replacements at the same moment
         documents.remove_file(settings, name)
         raise HTTPException(409, "A replacement is already being processed.") from None
@@ -107,8 +109,15 @@ async def replace(document_id: int, request: Request, filename: str, admin=Depen
 @private.get("/documents")
 def list_documents(request: Request):
     with connect(request.app.state.settings.database_url) as conn:
-        rows = conn.execute(f"SELECT {', '.join(COLUMNS)} FROM documents ORDER BY id DESC").fetchall()
-    return [dict(zip(COLUMNS, row)) for row in rows]
+        rows = conn.execute(
+            f"SELECT {', '.join('d.' + c for c in COLUMNS)}, "
+            "min(j.kind) FILTER (WHERE j.status IN ('pending', 'running', 'failed')), "
+            "count(j.id) FILTER (WHERE j.kind = 'extract' AND j.status = 'done'), "
+            "count(j.id) FILTER (WHERE j.kind = 'extract') "
+            "FROM documents d LEFT JOIN jobs j ON j.document_id = d.id "
+            "GROUP BY d.id ORDER BY d.id DESC"
+        ).fetchall()
+    return [dict(zip(COLUMNS + PROGRESS, row)) for row in rows]
 
 
 @private.get("/documents/{document_id}/text")
@@ -128,12 +137,14 @@ def preview(document_id: int, request: Request):
 def retry(document_id: int, request: Request):
     with connect(request.app.state.settings.database_url) as conn:
         row = conn.execute(
-            "UPDATE documents SET status = 'pending', attempts = 0, error = NULL, "
-            "next_attempt_at = now() WHERE id = %s AND status = 'failed' RETURNING id",
+            "UPDATE documents SET status = 'pending', error = NULL "
+            "WHERE id = %s AND status = 'failed' RETURNING id",
             (document_id,),
         ).fetchone()
-    if not row:
-        raise HTTPException(409, "Only a failed document can be retried.")
+        if not row:
+            raise HTTPException(409, "Only a failed document can be retried.")
+        conn.execute("DELETE FROM jobs WHERE document_id = %s", (document_id,))
+        queue.add(conn, document_id, "plan")
     return {"id": document_id, "status": "pending"}
 
 

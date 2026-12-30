@@ -24,6 +24,8 @@ class Settings:
     max_upload_mb: int
     max_pdf_pages: int
     extract_timeout: int
+    pages_per_job: int
+    worker_concurrency: int
 
 
 def _origin(name: str, value: str) -> str:
@@ -35,13 +37,13 @@ def _origin(name: str, value: str) -> str:
     return f"{parts.scheme}://{parts.netloc.lower().removesuffix(default_port)}"
 
 
-def _positive(env, name: str, default: str) -> int:
+def _number(env, name: str, default: str, minimum: int = 1) -> int:
     try:
         value = int(env.get(name, default))
     except ValueError:
         raise ConfigError(f"{name} must be a number") from None
-    if value <= 0:
-        raise ConfigError(f"{name} must be above 0")
+    if value < minimum:
+        raise ConfigError(f"{name} must be at least {minimum}")
     return value
 
 
@@ -56,13 +58,15 @@ def load_settings(env=os.environ) -> Settings:
         ollama_url=_origin("OLLAMA_URL", env.get("OLLAMA_URL", "http://127.0.0.1:11434")),
         chat_model=env.get("CHAT_MODEL", "gemma4:e4b-it-qat"),
         embed_model=env.get("EMBED_MODEL", "bge-m3"),
-        num_ctx=_positive(env, "NUM_CTX", "4096"),
+        num_ctx=_number(env, "NUM_CTX", "4096"),
         enable_docs=env.get("ENABLE_DOCS", "0") == "1",
         # OWASP session cheat sheet: 15-30 minutes idle for lower risk, 4-8 hours in total.
-        admin_idle_minutes=_positive(env, "ADMIN_IDLE_MINUTES", "30"),
-        admin_max_hours=_positive(env, "ADMIN_MAX_HOURS", "8"),
-        # Starting values. Tested: 300 simple pages take about 30 s on a Linux test machine.
-        max_upload_mb=_positive(env, "MAX_UPLOAD_MB", "20"),
-        max_pdf_pages=_positive(env, "MAX_PDF_PAGES", "300"),
-        extract_timeout=_positive(env, "EXTRACT_TIMEOUT_SECONDS", "120"),
+        admin_idle_minutes=_number(env, "ADMIN_IDLE_MINUTES", "30"),
+        admin_max_hours=_number(env, "ADMIN_MAX_HOURS", "8"),
+        # Starting values, not requirements. See docs/INGESTION.md for the measurements.
+        max_upload_mb=_number(env, "MAX_UPLOAD_MB", "20"),
+        max_pdf_pages=_number(env, "MAX_PDF_PAGES", "300"),
+        extract_timeout=_number(env, "EXTRACT_TIMEOUT_SECONDS", "300"),  # per job
+        pages_per_job=_number(env, "PAGES_PER_JOB", "25"),
+        worker_concurrency=_number(env, "WORKER_CONCURRENCY", "1", minimum=0),
     )
