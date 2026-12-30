@@ -73,3 +73,14 @@ def test_typed_page_with_a_background_picture_is_not_ocred(tmp_path, monkeypatch
     typed = "This sentence was typed, so the text layer is used and OCR is not needed."
     result = extract.extract(scan(tmp_path, Image.new("L", (600, 800), 255), typed), 10)
     assert result["blocks"] and result["warnings"] == []
+
+
+@pytest.mark.parametrize("text, confidence, warned", [
+    ("00", 0, True), ("४५०", 30, True), ("100", 96, False), ("word", 0, False),
+])
+def test_an_unsure_number_is_reported(tmp_path, monkeypatch, text, confidence, warned):
+    word = {"text": text, "line": ("1",), "left": 10, "top": 10, "right": 90, "bottom": 40,
+            "confidence": confidence}
+    monkeypatch.setattr(ocr, "read_words", lambda *args: [word])
+    warnings = extract.extract(scan(tmp_path, english()), 1)["warnings"]
+    assert any("Some numbers on page(s) 1" in w for w in warnings) == warned

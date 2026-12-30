@@ -295,6 +295,7 @@ def read_pages(path, first, last) -> list[dict]:
                 "lines": lines,
                 "tables": tables,
                 "table_unread": bool(scanned) and scanned["table_unread"],
+                "doubtful": bool(scanned) and scanned["doubtful"],
                 "height": page.get_size()[1],
                 "hidden": hidden,
                 "rotated": bool(plumber_page.rotation),
@@ -402,6 +403,10 @@ def finish(pages: list[dict]) -> dict:
     if lost:
         warnings.append(f"A table on page(s) {', '.join(map(str, lost))} could not be read as a table, "
                         "so its values may be out of place. Check the text preview.")
+    doubtful = [n for n, page in enumerate(pages, 1) if page.get("doubtful")]
+    if doubtful:
+        warnings.append(f"Some numbers on page(s) {', '.join(map(str, doubtful))} may have been read "
+                        "wrongly. Check them against the original.")
     empty = [n for n, page in enumerate(pages, 1) if not page["lines"] and not page["tables"]]
     scanned = sum(1 for page in pages if page.get("ocr"))
     if scanned:
