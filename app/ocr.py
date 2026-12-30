@@ -13,6 +13,9 @@ from app import grid
 
 DPI = 200  # in our generated test pages, 150-300 dpi gave similar accuracy
 MAX_SIDE = 4000  # pixels, so a poster-sized page cannot use huge amounts of memory
+# Below this a number is often wrong. Correctly read numbers almost never score this low, but
+# some wrong ones score high, so no warning does not mean every number is right.
+UNSURE = 50
 FEW_CHARS = 50  # a scan may still carry a typed page number or stamp
 # Tesseract often reads the Hindi full stop as a bar.
 # shortcut: only at the end of a line; a bar in mid-line may be a real separator.
@@ -55,8 +58,14 @@ def read_words(image, mode="3") -> list[dict] | None:
         if len(cells) == 12 and cells[0] == "5" and cells[11].strip():
             left, top, width, height = map(int, cells[6:10])
             words.append({"text": cells[11], "line": tuple(cells[2:5]), "left": left, "top": top,
-                          "right": left + width, "bottom": top + height})
+                          "right": left + width, "bottom": top + height,
+                          "confidence": float(cells[10])})
     return words
+
+
+def unsure(words) -> bool:
+    """True if a word with a digit in it was read with little confidence."""
+    return any(w["confidence"] < UNSURE and any(c.isdigit() for c in w["text"]) for w in words)
 
 
 def lines_of(words, scale) -> list[dict]:
@@ -79,13 +88,13 @@ def lines_of(words, scale) -> list[dict]:
 
 
 def read_tables(image, tables, scale):
-    """(lines outside the tables, [(box in points, rows)]), or None if a table cannot be
+    """(lines outside the tables, [(box in points, rows)], doubtful numbers), or None if a table cannot be
     read completely."""
     clean = grid.erase_borders(image, round(scale * 72)) or image
     words = read_words(clean)
     if words is None:
         return None
-    outside, cells = [], [{} for _ in tables]
+    outside, cells, doubtful = [], [{} for _ in tables], unsure(words)
     for word in words:
         x, y = (word["left"] + word["right"]) / 2, (word["top"] + word["bottom"]) / 2
         for table, found in zip(tables, cells):
@@ -104,13 +113,15 @@ def read_tables(image, tables, scale):
                 if not text:
                     cell = clean.crop((left + 5, top + 5, right - 5, bottom - 5))
                     if sum(cell.histogram()[:grid.DARK]) > 20:  # ink that OCR skipped: read it alone
-                        text = [w["text"] for w in read_words(cell, "6") or []]
+                        again = read_words(cell, "6") or []
+                        doubtful = doubtful or unsure(again)
+                        text = [w["text"] for w in again]
                         if not text:
                             return None
                 row.append(fix_danda(" ".join(text or [])))
             rows.append(row)
         result.append(((xs[0] / scale, ys[0] / scale, xs[-1] / scale, ys[-1] / scale), rows))
-    return lines_of(outside, scale), result
+    return lines_of(outside, scale), result, doubtful
 
 
 def read_scan(page) -> dict | None:
@@ -126,7 +137,8 @@ def read_scan(page) -> dict | None:
         if tables:
             found = read_tables(level, tables, scale)
             if found:
-                return {"lines": found[0], "tables": found[1], "table_unread": unread}
+                return {"lines": found[0], "tables": found[1], "table_unread": unread,
+                        "doubtful": found[2]}
             unread = True
     except Exception:  # a table is extra: the plain text below must still be read
         logging.getLogger("saarthiai").exception("table reading failed")
@@ -134,4 +146,5 @@ def read_scan(page) -> dict | None:
     words = read_words(plain)
     if words is None:
         return None
-    return {"lines": lines_of(words, scale), "tables": [], "table_unread": unread}
+    return {"lines": lines_of(words, scale), "tables": [], "table_unread": unread,
+            "doubtful": unsure(words)}
