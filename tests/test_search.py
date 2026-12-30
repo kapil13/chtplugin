@@ -50,3 +50,25 @@ def test_chunk_rows_keep_order_and_carry_the_source(conn):
     rows = search.chunk_rows(conn, [second, first])
     assert [r["content"] for r in rows] == ["two", "one"]
     assert (rows[0]["document"], rows[0]["page"], rows[0]["page_end"]) == ("1.pdf", 2, 3)
+
+
+def test_keyword_search_finds_whole_hindi_words(conn):
+    fees = add(conn, "छात्रावास की वार्षिक फीस बत्तीस हजार रुपये है।", vec(1))
+    add(conn, "पुस्तकालय सुबह खुलता है।", vec(1))
+    assert [i for i, _ in search.keyword_ids(conn, "फीस कितनी", 5)] == [fees]
+    # A word cut at a vowel sign would match this single letter.
+    assert search.keyword_ids(conn, "फ", 5) == []
+
+
+def test_keyword_search_ranks_the_rare_word_above_common_ones(conn):
+    common = add(conn, "the the the the hostel", vec(1))
+    rare = add(conn, "the badminton coach", vec(1))
+    add(conn, "the library", vec(1))
+    assert [i for i, _ in search.keyword_ids(conn, "the badminton", 5)][:2] == [rare, common]
+
+
+def test_keyword_search_reads_headings_and_skips_unready_documents(conn):
+    add(conn, "failed", vec(1), status="failed", heading=["Kabaddi"])
+    good = add(conn, "practice on Wednesday", vec(1), heading=["Kabaddi"])
+    assert [i for i, _ in search.keyword_ids(conn, "kabaddi?", 5)] == [good]
+    assert search.keyword_ids(conn, "?", 5) == []
