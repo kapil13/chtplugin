@@ -54,12 +54,42 @@ def visible(image, box, height) -> bool:
     return high - low > 12
 
 
+def drop_overprints(chars) -> list:
+    """Some PDFs draw a Hindi syllable twice in the same place ("मुख्य" reads as "मुख्यमु").
+    Drop the later copy. Only syllables with a vowel sign or virama, and only if the two overlap."""
+    kept, i = [], 0
+    while i < len(chars):
+        for n in (4, 3, 2):
+            copy = chars[i:i + n]
+            letters = [c[0] for c in copy]
+            if (len(copy) == n and all("\u0900" <= c <= "\u097f" for c in letters)
+                    and unicodedata.category(letters[0]) == "Lo"
+                    and any(unicodedata.category(c).startswith("M") for c in letters)
+                    and any(_covers(kept[j:j + n], copy) for j in range(max(0, len(kept) - 8), len(kept) - n + 1))):
+                i += n
+                break
+        else:
+            kept.append(chars[i])
+            i += 1
+    return kept
+
+
+def _covers(first, copy) -> bool:
+    """The same characters, mostly in the same horizontal place."""
+    if [c[0] for c in first] != [c[0] for c in copy]:
+        return False
+    left, right = min(c[1] for c in copy), max(c[2] for c in copy)
+    shared = min(max(c[2] for c in first), right) - max(min(c[1] for c in first), left)
+    return shared > 0.5 * (right - left)
+
+
 def join_chars(chars) -> str:
     """Words in the order they appear on the page, with a space wherever there is a gap.
     A PDF may list characters in any order and leave out spaces.
 
     chars: (character, left, right, font size, pdfium had a space before it), in pdfium's order.
     """
+    chars = drop_overprints(chars)
     gaps = [b[1] - a[2] for a, b in zip(chars, chars[1:]) if not b[4]]
     spacing = max(median(gaps), 0) if gaps else 0  # letter-spaced text has a gap everywhere
 

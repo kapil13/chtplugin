@@ -139,6 +139,25 @@ def test_join_chars(given, expected):
     assert extract.join_chars(given) == expected
 
 
+def boxes(*chars):
+    """(character, left, right) with no spaces between."""
+    return [(c, left, right, 10, False) for c, left, right in chars]
+
+
+def test_a_syllable_drawn_twice_is_read_once():
+    given = boxes(("म", 0, 6), ("ु", 3, 6), ("ख", 6, 12), ("म", 1, 4), ("ु", 4, 6))
+    assert extract.join_chars(given) == "मुख"
+
+
+@pytest.mark.parametrize("given, expected", [
+    (boxes(("म", 0, 5), ("ु", 3, 5), ("म", 5, 10), ("ु", 8, 10)), "मुमु"),  # really written twice
+    (boxes(("न", 0, 5), ("ा", 5, 8), ("न", 8, 13), ("ी", 13, 16)), "नानी"),
+    (boxes(("a", 0, 5), ("b", 5, 10), ("a", 0, 5), ("b", 5, 10)), "abab"),  # only Hindi is touched
+])
+def test_repeated_letters_that_are_not_a_second_copy_stay(given, expected):
+    assert extract.join_chars(given) == expected
+
+
 def test_text_drawn_out_of_order_is_read_in_page_order(tmp_path):
     # The number is drawn last, stepping back into the hole left for it.
     path = handwritten(tmp_path / "a.pdf", "[(The fine is ) -900 (rupees per day.) 7845 (5)] TJ")
