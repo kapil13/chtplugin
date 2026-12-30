@@ -22,8 +22,14 @@ def add_chunk(conn, document_id, vector):
     )
 
 
+def test_no_retention_period_is_assumed(database_url):
+    migrate(database_url)
+    with connect(database_url) as conn:
+        assert conn.execute("SELECT retention_days FROM settings").fetchone()[0] is None
+
+
 def test_migrate_runs_once(database_url):
-    assert migrate(database_url) == ["001_initial.sql"]
+    assert migrate(database_url) == sorted(p.name for p in MIGRATIONS.glob("*.sql"))
     assert migrate(database_url) == []
     with connect(database_url) as conn:
         assert conn.execute("SELECT count(*) FROM settings").fetchone()[0] == 1
