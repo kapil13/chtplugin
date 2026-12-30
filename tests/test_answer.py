@@ -11,12 +11,13 @@ SETTINGS = SimpleNamespace(ollama_url="", embed_model="m", chat_model="c", num_c
 @pytest.fixture
 def model(monkeypatch):
     """Stand-ins for both models. `reply` is what the chat model says."""
-    state = {"reply": "", "asked": None}
+    state = {"reply": "", "replies": [], "calls": [], "asked": None}
     monkeypatch.setattr(answer, "embed", lambda texts, *a: [vec(1)])
 
     def chat(system, user, *a):
         state["asked"] = user
-        return state["reply"]
+        state["calls"].append((system, user))
+        return state["replies"].pop(0) if state["replies"] else state["reply"]
 
     monkeypatch.setattr(answer, "chat", chat)
     return state
@@ -58,3 +59,17 @@ def test_uses_meaning_search_only(conn, model):  # noqa: F811
     model["reply"] = "NOT_FOUND"
     answer.answer(conn, "badminton", SETTINGS)
     assert "badminton\n" not in model["asked"].split("Question:")[0]
+
+
+@pytest.mark.parametrize("second, shown", [
+    ("Fine 5 rupees hai [1].", "Fine 5 rupees hai [1]."),
+    ("The fine is 5 rupees [1].", "The fine is 5 rupees [1]."),  # still English: keep the first
+    ("Fine 5 rupees hai.", "The fine is 5 rupees [1]."),  # lost its source
+    ("NOT_FOUND", "The fine is 5 rupees [1]."),
+])
+def test_asks_once_more_when_the_language_is_wrong(conn, model, second, shown):  # noqa: F811
+    add(conn, "text", vec(1))
+    model["replies"] = ["The fine is 5 rupees [1].", second]
+    result = answer.answer(conn, "fine kitna hai?", SETTINGS)
+    assert (result["answer"], result["asked_again"], len(model["calls"])) == (shown, True, 2)
+    assert "You replied: The fine is 5 rupees [1]." in model["calls"][1][1]

@@ -39,15 +39,29 @@ def cited(reply: str, count: int) -> list[int]:
     return sorted({n for n in numbers if 1 <= n <= count})
 
 
+def in_language(reply: str, spoken: str) -> bool:
+    return language.detect(CITATION.sub(" ", reply)) == spoken
+
+
 def answer(conn, question: str, settings) -> dict:
     spoken = language.detect(question)
     vector = embed([question], settings.ollama_url, settings.embed_model, settings.extract_timeout)[0]
     # Meaning search only: adding keyword results pushed a right chunk out of the top 5 in testing.
     best = search.vector_ids(conn, vector, settings.embed_model, TOP_CHUNKS)
     rows = search.chunk_rows(conn, [i for i, _ in best])
-    reply = chat(RULES, prompt(question, rows, spoken), settings.ollama_url, settings.chat_model,
-                 settings.num_ctx, settings.extract_timeout) if rows else ""
+    def ask(system, user):
+        return chat(system, user, settings.ollama_url, settings.chat_model, settings.num_ctx,
+                    settings.extract_timeout)
+
+    asked = prompt(question, rows, spoken)
+    reply = ask(RULES, asked) if rows else ""
     used = [] if "NOT_FOUND" in reply else cited(reply, len(rows))
+    asked_again = bool(used) and not in_language(reply, spoken)
+    if asked_again:  # once, and only the wording: the sources must stay the same
+        second = ask(RULES, f"{asked}\n\nYou replied: {reply}\nThat is not in {REPLY_IN[spoken]}. "
+                            "Write the same answer again in that language, with the same source numbers.")
+        if in_language(second, spoken) and "NOT_FOUND" not in second and cited(second, len(rows)) == used:
+            reply = second
     # An answer that names no source cannot be checked, so it is not shown.
     return {
         "language": spoken,
@@ -55,5 +69,6 @@ def answer(conn, question: str, settings) -> dict:
         "answer": reply if used else NOT_FOUND[spoken],
         "sources": [{"number": n, **{k: rows[n - 1][k] for k in ("document", "page", "page_end", "content")}}
                     for n in used],
+        "asked_again": asked_again,
         "model_reply": reply,  # for testing: what the model said before the checks
     }
