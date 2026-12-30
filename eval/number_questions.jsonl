@@ -16,3 +16,15 @@
 {"type": "number", "language": "English", "question": "By what time must students be back before the hostel gate shuts?", "answer": ["साढ़े नौ|9:30"], "evidence": ["साढ़े नौ"]}
 {"type": "number", "language": "Hinglish", "question": "Mess me dinner ki timing kya hai?", "answer": ["आठ", "नौ"], "evidence": ["आठ बजे से नौ"]}
 {"type": "number", "language": "Hindi", "question": "ऑनलाइन आवेदन किस तारीख तक कर सकते हैं?", "answer": ["15 July"], "evidence": ["15 July"]}
+{"type": "number", "language": "Hindi", "question": "परिवहन विलंब शुल्क कितना है?", "answer": ["ढाई सौ|250"], "evidence": ["ढाई सौ"]}
+{"type": "number", "language": "Hinglish", "question": "Transport late fee kitni lagti hai?", "answer": ["ढाई सौ|250"], "evidence": ["ढाई सौ"]}
+{"type": "number", "language": "English", "question": "How much is the examination fee?", "answer": ["एक हजार एक सौ पचास|1150"], "evidence": ["एक हजार एक सौ पचास"]}
+{"type": "number", "language": "Hinglish", "question": "Exam fee kitni bharni hai?", "answer": ["एक हजार एक सौ पचास|1150"], "evidence": ["एक हजार एक सौ पचास"]}
+{"type": "number", "language": "Hindi", "question": "पुस्तकालय की सुरक्षा राशि कितनी है?", "answer": ["साढ़े तीन हजार|3500"], "evidence": ["साढ़े तीन हजार"]}
+{"type": "number", "language": "English", "question": "What is the library security deposit?", "answer": ["साढ़े तीन हजार|3500"], "evidence": ["साढ़े तीन हजार"]}
+{"type": "number", "language": "Hinglish", "question": "Sports day kis tarikh ko hai?", "answer": ["बारह दिसंबर|12 दिसंबर|12 December"], "evidence": ["बारह दिसंबर"]}
+{"type": "number", "language": "English", "question": "On which date is sports day?", "answer": ["बारह दिसंबर|12 दिसंबर|12 December"], "evidence": ["बारह दिसंबर"]}
+{"type": "number", "language": "Hinglish", "question": "Grievance office kab band hota hai?", "answer": ["ढाई बजे|2:30"], "evidence": ["ढाई बजे"]}
+{"type": "number", "language": "English", "question": "What time does the grievance office close?", "answer": ["ढाई बजे|2:30"], "evidence": ["ढाई बजे"]}
+{"type": "number", "language": "Hindi", "question": "दीक्षांत समारोह का शुल्क कितना है?", "answer": ["seven hundred and fifty|750"], "evidence": ["seven hundred and fifty"]}
+{"type": "number", "language": "Hinglish", "question": "Convocation fees kitni hai?", "answer": ["seven hundred and fifty|750"], "evidence": ["seven hundred and fifty"]}
