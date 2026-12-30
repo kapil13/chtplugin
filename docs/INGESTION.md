@@ -84,7 +84,7 @@ Two made-up PDFs with different text in each column:
 - Printed by Chrome from a two-column layout (2 pages, English and Hindi): **correct order**, the whole left column then the right, each under its own heading. One Hindi heading got an extra space (`परी क्षा`).
 - Written into the file row by row across both columns (1 page, English): **wrong order**. The two columns were mixed line by line, both headings joined as "Library Hostel", and no warning was shown.
 
-So the order follows how the PDF was written, not how the page looks. `test_two_columns_stay_in_order` uses the row-by-row kind but only checks that the sentences are present, not their order.
+**After the fix** (commit `54b84b2`), the second PDF reads in the correct order, under the headings "Library" and "Hostel", with a warning to check the text preview. The other 15 test and fixture PDFs extract exactly as before. `test_two_columns_stay_in_order` now checks the order and failed before the fix.
 
 **Unknown:** OCR accuracy on real scans, table quality on real documents, embedding time for real documents, a kill during reading, Ollama stopping during a run.
 

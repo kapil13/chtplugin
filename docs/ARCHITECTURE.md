@@ -121,6 +121,7 @@ Blocks under the same heading are joined up to about 1,600 characters and cut be
 
 - **Text comes from pdfium.** In our test, `pdfplumber` text extraction garbled Hindi made by LibreOffice, and pdfium read it almost perfectly (some spaces between words were lost). `pdfplumber` is used only to find table borders.
 - Headings are found by size or bold and stored with each block. Repeated page headers and footers are dropped.
+- Some PDFs store two columns row by row across the page. When a wide gap repeats on 3 or more lines and both sides read like sentences, the left side is read first and the admin is told to check the text preview. With short cells the row order is kept, with a warning.
 - Each table row is stored with its column names. A table that continues on the next page keeps them.
 - Words that draw nothing (white, transparent, under 2 pt, off the page) are removed.
 - Scanned pages (almost no typed text, pictures over half the page) are rendered at 200 dpi and read with Tesseract (`eng+hin`). The admin is told how many pages used OCR. Tables are read only when every cell has ruled borders; other ruled layouts stay as text with a warning. Headings are not detected on these pages.
@@ -129,7 +130,7 @@ Blocks under the same heading are joined up to about 1,600 characters and cut be
 
 The extractor runs as a separate process with a time limit and without the database password. On Linux it also has a memory limit.
 
-Known limits: tables without borders are read as plain text; merged cells, multi-column layouts and rotated pages may come out wrong; two separate tables with equal column counts across a page break are joined; hidden-text removal is not a security boundary. **Real documents from the organisation still need to be checked in the text preview.**
+Known limits: tables without borders are read as plain text; merged cells, three or more columns, a right column stored before the left, scanned columns and rotated pages may come out wrong; a table without borders that has long text in its cells may be read column by column; two separate tables with equal column counts across a page break are joined; hidden-text removal is not a security boundary. **Real documents from the organisation still need to be checked in the text preview.**
 
 ### Background processing and recovery
 
