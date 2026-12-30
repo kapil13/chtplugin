@@ -123,7 +123,7 @@ Blocks under the same heading are joined up to about 1,600 characters and cut be
 - Headings are found by size or bold and stored with each block. Repeated page headers and footers are dropped.
 - Each table row is stored with its column names. A table that continues on the next page keeps them.
 - Words that draw nothing (white, transparent, under 2 pt, off the page) are removed.
-- Scanned pages (almost no typed text, pictures over half the page) are rendered at 200 dpi and read with Tesseract (`hin+eng`). The admin is told how many pages used OCR. Headings and tables are not detected on these pages.
+- Scanned pages (almost no typed text, pictures over half the page) are rendered at 200 dpi and read with Tesseract (`hin+eng`). The admin is told how many pages used OCR. Tables are read only when every cell has ruled borders; other ruled layouts stay as text with a warning. Headings are not detected on these pages.
 - Refused with a reason: damaged, password-protected, too many pages, no text found, scanned while OCR is not installed, old Hindi fonts, badly garbled Hindi.
 - Warnings for the admin: pages without text, some garbled words, removed hidden text, text that looks like instructions to an AI.
 
