@@ -2,7 +2,8 @@
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from app import grid
+from app import extract, grid
+from tests.test_ocr import needs, scan
 
 ROWS = [["Course", "Seats", "Fee"], ["BA", "120", "12000"], ["BSc", "60", "18750"]]
 
@@ -46,3 +47,17 @@ def test_underlines_and_frames_are_not_tables():
         draw.line([(150, y), (1400, y)], fill=0, width=3)
     draw.rectangle([150, 600, 1400, 900], outline=0, width=3)
     assert found(image) == ([], False)
+
+
+def test_lone_underlines_are_not_erased():
+    image = Image.new("L", (1654, 2339), 255)
+    ImageDraw.Draw(image).line([(150, 300), (1400, 300)], fill=0, width=3)
+    assert grid.erase_borders(image, 200) is None
+
+
+@needs("eng")
+@pytest.mark.parametrize("merged, tilt", [(False, 0), (True, 0), (True, 0.8)])
+def test_no_row_of_a_bordered_table_is_lost(tmp_path, monkeypatch, merged, tilt):
+    monkeypatch.setenv("OCR_LANGUAGES", "eng")
+    text = str(extract.extract(scan(tmp_path, page(merged=merged, tilt=tilt)), 1)["blocks"])
+    assert all(value in text for row in ROWS[1:] for value in row)
