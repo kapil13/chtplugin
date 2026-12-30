@@ -15,7 +15,7 @@ python -m scripts.ask "Library book late ho jaye to kitna fine hai?"
 5. A second request gives the model only the question and the cited chunks, and asks whether they answer exactly that. Anything but YES is shown as "not found".
 6. If the answer is in the wrong language, the model is asked once more. The new wording is used only if the language is right and the sources are the same.
 
-7. Amounts and dates must be written as the cited chunk writes them (`app/numbers.py`). If not, the model is asked once more; if it still fails, no number is shown, only the file and page.
+7. Every amount and date must have the same value as one in the cited chunk (`app/numbers.py`): 8 matches आठ, but 72,000 does not match बत्तीस हजार. If not, the model is asked once more; if it still fails, no number is shown, only the file and page.
 8. Number words that pass are then turned into digits in code (बत्तीस हजार to 32,000, साढ़े नौ बजे to 9:30). When that is not certain, the words stay.
 
 A prompt that does not fit `NUM_CTX` is an error; nothing is cut off silently. Five chunks of 1,600 Hindi characters are about 2,100 tokens.
@@ -69,6 +69,26 @@ Same date and models. The 94 questions above, and 18 new questions on amounts an
 **It does not pass.** No wrong number was shown, but 6 questions got "please check the page" although the answer is in the document: the model wrote Hindi numbers in English letters (`battis hazaar`) or as digits (`8 baje` for आठ बजे), which the rule does not accept.
 
 With questions that have an answer, the middle time went from 6.5 s to 8.8 s.
+
+## Results with value matching
+
+The first copy rule compared spelling and held back right answers. Comparing values instead, on the same 94 questions and on 30 number questions (12 of them written before this change). "Before" is the spelling rule.
+
+| Check | 94: before | 94: after | 30: before | 30: after | Pass mark |
+|---|---|---|---|---|---|
+| Correct, English | 18/18 | 18/18 | 4/9 | 4/9 | 80% |
+| Correct, Hindi | 9/10 | 9/10 | 9/9 | 9/9 | 80% |
+| Correct, Hinglish | 9/11 | 11/11 | 3/12 | 5/12 | 80% |
+| Says not found | 54/55 | 54/55 | none asked | none asked | 100% |
+| Replies in the question's language | 89/94 | 89/94 | 26/30 | 29/30 | 95% |
+| Amounts and dates copied as written | 37/39 | 39/39 | 16/21 | 20/21 | 100% |
+
+**It still does not pass.** On the number questions:
+
+- Search did not put the notice in the top 20 for the laboratory deposit, library security deposit and grievance office (Hinglish), and ranked it 8th for sports day (English). The notice is one chunk holding many unrelated facts.
+- The second check refused right answers (canteen closing time, hostel gate, sports day, examination fee). The examination fee questions are also unclear: the fee table has exam fees too.
+- One hostel fee answer mixed scripts (`bत्तीस thousand`) and was held back.
+- Two right answers are marked wrong: the dinner question's expected answer lacks digits, and one reply wrote "21 August" for इक्कीस अगस्त. The expected answers were not changed after the run.
 
 ## Time and memory
 
