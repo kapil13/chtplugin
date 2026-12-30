@@ -16,6 +16,15 @@ def test_public_url_is_normalised():
     assert load_settings({**BASE, "PUBLIC_URL": "HTTPS://Chat.Example/"}).public_url == "https://chat.example"
 
 
+@pytest.mark.parametrize("given, origin", [
+    ("https://chat.example:443", "https://chat.example"),
+    ("http://chat.example:80", "http://chat.example"),
+    ("http://chat.example:443", "http://chat.example:443"),
+])
+def test_default_port_is_dropped(given, origin):
+    assert load_settings({**BASE, "PUBLIC_URL": given}).public_url == origin
+
+
 @pytest.mark.parametrize("env", [
     {},
     {**BASE, "NUM_CTX": "many"},
