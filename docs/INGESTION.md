@@ -16,7 +16,7 @@ Retries, restarts, replacement and deletion are described in [ARCHITECTURE.md](A
 | Job queue | A table in PostgreSQL (`FOR UPDATE SKIP LOCKED`) | Celery: Windows is not officially supported, and it needs a broker. RQ, Dramatiq: need a broker (normally Redis). Procrastinate: PostgreSQL based, but one more dependency for what about 100 lines do here. |
 | Text | pdfium (`pypdfium2`), one process per job | PyMuPDF: AGPL or paid licence. `pdfplumber` for text: garbled Hindi in our test. |
 | Tables | `pdfplumber`, only on pages with drawn lines | Docling and other model-based tools: much heavier on a CPU. Worth testing if real documents have borderless tables. |
-| OCR | Tesseract, `hin+eng` | PaddleOCR: a heavier install. Worth comparing on real Hindi scans. |
+| OCR | Tesseract, `eng+hin` | PaddleOCR: a heavier install. Worth comparing on real Hindi scans. |
 | Embeddings | BGE-M3 through Ollama, behind `app/embed.py` | Not final: not yet measured. |
 | Vector search | pgvector, exact search, no index | An index is added when search on real data is measured to be too slow. |
 

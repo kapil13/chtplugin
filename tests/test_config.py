@@ -35,3 +35,8 @@ def test_default_port_is_dropped(given, origin):
 def test_bad_values_are_rejected(env):
     with pytest.raises(ConfigError):
         load_settings(env)
+
+
+def test_ocr_reads_english_first_by_default():
+    # With Hindi first, Tesseract misread many numbers in English text ("100" as "00").
+    assert load_settings(BASE).ocr_languages == "eng+hin"

@@ -73,6 +73,6 @@ def load_settings(env=os.environ) -> Settings:
         pages_per_job=_number(env, "PAGES_PER_JOB", "25"),
         worker_concurrency=_number(env, "WORKER_CONCURRENCY", "1", minimum=0),
         tesseract_cmd=env.get("TESSERACT_CMD") or "tesseract",
-        ocr_languages=env.get("OCR_LANGUAGES") or "hin+eng",
+        ocr_languages=env.get("OCR_LANGUAGES") or "eng+hin",
         embed_batch_size=_number(env, "EMBED_BATCH_SIZE", "16"),
     )

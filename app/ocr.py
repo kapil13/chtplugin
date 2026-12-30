@@ -43,7 +43,7 @@ def read_words(image, mode="3") -> list[dict] | None:
     png = io.BytesIO()
     image.save(png, "PNG", compress_level=1)
     command = [os.environ.get("TESSERACT_CMD", "tesseract"), "stdin", "stdout",
-               "-l", os.environ.get("OCR_LANGUAGES", "hin+eng"), "--psm", mode, "tsv"]
+               "-l", os.environ.get("OCR_LANGUAGES", "eng+hin"), "--psm", mode, "tsv"]
     try:
         done = subprocess.run(command, input=png.getvalue(), capture_output=True, timeout=60,
                               env={**os.environ, "OMP_THREAD_LIMIT": "1"})
