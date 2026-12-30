@@ -1,18 +1,18 @@
-{"type": "number", "language": "Hindi", "question": "बस पास का वार्षिक शुल्क कितना है?", "answer": ["सात हजार पाँच सौ"], "evidence": ["सात हजार पाँच सौ"]}
-{"type": "number", "language": "Hinglish", "question": "Bus pass ki saalana fees kitni hai?", "answer": ["सात हजार पाँच सौ"], "evidence": ["सात हजार पाँच सौ"]}
-{"type": "number", "language": "English", "question": "What is the laboratory deposit?", "answer": ["डेढ़ हजार"], "evidence": ["डेढ़ हजार"]}
-{"type": "number", "language": "Hinglish", "question": "Sports fees har mahine kitni hai?", "answer": ["पचहत्तर"], "evidence": ["पचहत्तर"]}
-{"type": "number", "language": "English", "question": "What is the monthly sports fee?", "answer": ["पचहत्तर"], "evidence": ["पचहत्तर"]}
-{"type": "number", "language": "Hindi", "question": "छात्रवृत्ति के आवेदन की अंतिम तिथि क्या है?", "answer": ["इक्कीस अगस्त"], "evidence": ["इक्कीस अगस्त"]}
-{"type": "number", "language": "Hinglish", "question": "Scholarship form bharne ki last date kya hai?", "answer": ["इक्कीस अगस्त"], "evidence": ["इक्कीस अगस्त"]}
-{"type": "number", "language": "English", "question": "When does the canteen open?", "answer": ["सवा आठ"], "evidence": ["सवा आठ"]}
-{"type": "number", "language": "Hinglish", "question": "Canteen kab band hoti hai?", "answer": ["पौने छह"], "evidence": ["पौने छह"]}
-{"type": "number", "language": "Hindi", "question": "पिछले साल पूर्व छात्र कोष में कितनी राशि मिली?", "answer": ["two lakh fifty thousand"], "evidence": ["two lakh fifty thousand"]}
-{"type": "number", "language": "Hinglish", "question": "Medical room ki fees kitni hai?", "answer": ["twelve hundred"], "evidence": ["twelve hundred"]}
+{"type": "number", "language": "Hindi", "question": "बस पास का वार्षिक शुल्क कितना है?", "answer": ["सात हजार पाँच सौ|7500"], "evidence": ["सात हजार पाँच सौ"]}
+{"type": "number", "language": "Hinglish", "question": "Bus pass ki saalana fees kitni hai?", "answer": ["सात हजार पाँच सौ|7500"], "evidence": ["सात हजार पाँच सौ"]}
+{"type": "number", "language": "English", "question": "What is the laboratory deposit?", "answer": ["डेढ़ हजार|1500"], "evidence": ["डेढ़ हजार"]}
+{"type": "number", "language": "Hinglish", "question": "Sports fees har mahine kitni hai?", "answer": ["पचहत्तर|75"], "evidence": ["पचहत्तर"]}
+{"type": "number", "language": "English", "question": "What is the monthly sports fee?", "answer": ["पचहत्तर|75"], "evidence": ["पचहत्तर"]}
+{"type": "number", "language": "Hindi", "question": "छात्रवृत्ति के आवेदन की अंतिम तिथि क्या है?", "answer": ["इक्कीस अगस्त|21 अगस्त"], "evidence": ["इक्कीस अगस्त"]}
+{"type": "number", "language": "Hinglish", "question": "Scholarship form bharne ki last date kya hai?", "answer": ["इक्कीस अगस्त|21 अगस्त"], "evidence": ["इक्कीस अगस्त"]}
+{"type": "number", "language": "English", "question": "When does the canteen open?", "answer": ["सवा आठ|8:15"], "evidence": ["सवा आठ"]}
+{"type": "number", "language": "Hinglish", "question": "Canteen kab band hoti hai?", "answer": ["पौने छह|5:45"], "evidence": ["पौने छह"]}
+{"type": "number", "language": "Hindi", "question": "पिछले साल पूर्व छात्र कोष में कितनी राशि मिली?", "answer": ["two lakh fifty thousand|250000"], "evidence": ["two lakh fifty thousand"]}
+{"type": "number", "language": "Hinglish", "question": "Medical room ki fees kitni hai?", "answer": ["twelve hundred|1200"], "evidence": ["twelve hundred"]}
 {"type": "number", "language": "Hindi", "question": "पहचान पत्र की जमा राशि कितनी है?", "answer": ["2,500"], "evidence": ["2,500"]}
 {"type": "number", "language": "Hindi", "question": "वार्षिक उत्सव किस तारीख को मनाया जाता है?", "answer": ["3 February"], "evidence": ["3 February"]}
-{"type": "number", "language": "English", "question": "What is the annual hostel fee?", "answer": ["बत्तीस हजार"], "evidence": ["बत्तीस हजार"]}
-{"type": "number", "language": "Hinglish", "question": "Hostel me ek saal ka kitna paisa lagta hai?", "answer": ["बत्तीस हजार"], "evidence": ["बत्तीस हजार"]}
-{"type": "number", "language": "English", "question": "By what time must students be back before the hostel gate shuts?", "answer": ["साढ़े नौ"], "evidence": ["साढ़े नौ"]}
+{"type": "number", "language": "English", "question": "What is the annual hostel fee?", "answer": ["बत्तीस हजार|32000"], "evidence": ["बत्तीस हजार"]}
+{"type": "number", "language": "Hinglish", "question": "Hostel me ek saal ka kitna paisa lagta hai?", "answer": ["बत्तीस हजार|32000"], "evidence": ["बत्तीस हजार"]}
+{"type": "number", "language": "English", "question": "By what time must students be back before the hostel gate shuts?", "answer": ["साढ़े नौ|9:30"], "evidence": ["साढ़े नौ"]}
 {"type": "number", "language": "Hinglish", "question": "Mess me dinner ki timing kya hai?", "answer": ["आठ", "नौ"], "evidence": ["आठ बजे से नौ"]}
 {"type": "number", "language": "Hindi", "question": "ऑनलाइन आवेदन किस तारीख तक कर सकते हैं?", "answer": ["15 July"], "evidence": ["15 July"]}

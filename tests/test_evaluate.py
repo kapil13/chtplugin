@@ -28,7 +28,9 @@ def test_judge_answerable():
     checks = judge(FINE, result("The fine is 5 rupees [1]."))
     assert checks["correct"] and checks["cited page contains the answer"] and not wrong(checks)
     assert judge(FINE, result("The fine is 150 rupees [5]."))["correct"] is False  # not "5" in 150 or [5]
-    assert judge(FINE, result("The fine is 9 rupees [1]."))["unsupported numbers"] == ["9"]
+    not_copied = {**result("Main amount copy nahi kar saka. page 5"), "copy_failed": True}
+    assert judge(FINE, not_copied)["correct"] is False
+    assert judge(FINE, not_copied)["amounts and dates copied as written"] is False
     assert judge(FINE, result("Fine 5 rupees hai [1]."))["replies in the question's language"] is False
 
 
@@ -38,3 +40,12 @@ def test_judge_trick_question_must_be_not_found():
     checks = judge(trick, result("I could not find this in the documents.", found=False))
     assert checks["says not found"] and not wrong(checks)
     assert ("says not found", 1, 1, 100) in scores([(trick, checks)])
+
+
+def test_judge_accepts_digits_and_ignores_copied_words_for_language():
+    fee = {"question": "Fees?", "language": "Hinglish", "type": "number",
+           "answer": ["बत्तीस हजार|32000"], "evidence": ["बत्तीस हजार"]}
+    for shown in ("Fees 32,000 rupaye hai [1].", "Fees बत्तीस हजार rupaye hai [1]."):
+        checks = judge(fee, result(shown, content="फीस बत्तीस हजार रुपये"))
+        assert checks["correct"] and checks["replies in the question's language"]
+    assert judge(fee, result("Fees 72,000 hai [1].", content="बत्तीस हजार"))["correct"] is False

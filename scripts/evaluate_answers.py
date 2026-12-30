@@ -2,7 +2,8 @@
 
     python -m scripts.evaluate_answers [--questions eval/questions.jsonl] [--out answers.md]
 
-"answer" is a list of facts that must all appear; "|" separates accepted spellings of one fact.
+"answer" is a list of facts that must all appear; "|" separates accepted spellings of one fact: the
+document's own words or the correct digits, not a translation.
 The checks are simple text checks: read the answers in the report too. Follow-ups are skipped.
 """
 import argparse
@@ -19,46 +20,53 @@ from app import language
 from app.answer import CITATION, answer
 from app.config import load_settings
 from app.db import connect
+from app.numbers import runs
 from scripts.evaluate import contains
 
 # Pass marks agreed before the first run.
 MARKS = [("correct: English", 80), ("correct: Hindi", 80), ("correct: Hinglish", 80), ("correct: tables", 90),
          ("says not found", 100), ("replies in the question's language", 95),
-         ("cited page contains the answer", 90)]
+         ("cited page contains the answer", 90),
+         # added with the copy rule, before its first run
+         ("amounts and dates copied as written", 100)]
 DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
 def plain(text: str) -> str:
-    """Without source numbers, with Latin digits."""
-    return CITATION.sub(" ", text).translate(DIGITS).casefold()
+    """Without source numbers, with Latin digits and no commas inside numbers."""
+    return re.sub(r"(?<=\d),(?=\d)", "", CITATION.sub(" ", text).translate(DIGITS).casefold())
 
 
 def has(text: str, spelling: str) -> bool:
     """Whole words for English letters and digits, so "4" is not found inside "14"."""
-    wanted = spelling.translate(DIGITS).casefold()
+    wanted = plain(spelling)
     return re.search(rf"(?<![a-z0-9]){re.escape(wanted)}(?![a-z0-9])", text) is not None
 
 
-def numbers(text: str) -> set[str]:
-    return {n.replace(",", "") for n in re.findall(r"\d+(?:,\d+)*", plain(text))}
+def without_numbers(text: str) -> str:
+    """A number left in the document's words does not change the language of the reply."""
+    text = CITATION.sub(" ", text)
+    for run in reversed(runs(text)):
+        text = text[:run["start"]] + " " + text[run["end"]:]
+    return text
 
 
 def judge(question: dict, result: dict) -> dict:
     """True, False or None (does not apply) for each check of one answer."""
     reply = plain(result["answer"])
     facts = question.get("answer")
-    sources = " ".join(s["content"] for s in result["sources"])
+    copied = None if not result["found"] else not result.get("copy_failed", False)
     checks = {"says not found": None, "correct": None, "cited page contains the answer": None,
-              "replies in the question's language": language.detect(reply) == question["language"]}
+              "amounts and dates copied as written": copied,
+              "replies in the question's language":
+                  language.detect(without_numbers(result["answer"])) == question["language"]}
     if facts is None:
         checks["says not found"] = not result["found"]
     else:
-        checks["correct"] = result["found"] and all(any(has(reply, s) for s in f.split("|")) for f in facts)
+        checks["correct"] = copied is True and all(any(has(reply, s) for s in f.split("|")) for f in facts)
         if result["found"]:
             checks["cited page contains the answer"] = any(
                 contains(s["content"], question["evidence"]) for s in result["sources"])
-    checks["unsupported numbers"] = sorted(numbers(result["answer"]) - numbers(sources + " " + question["question"])) \
-        if result["found"] else []
     return checks
 
 
@@ -77,10 +85,7 @@ def scores(done: list[tuple[dict, dict]]) -> list[tuple[str, int, int, int]]:
 
 
 def wrong(checks: dict) -> list[str]:
-    reasons = [f"failed: {name}" for name, value in checks.items() if value is False]
-    if checks["unsupported numbers"]:
-        reasons.append(f"numbers not in the cited text: {', '.join(checks['unsupported numbers'])}")
-    return reasons
+    return [f"failed: {name}" for name, value in checks.items() if value is False]
 
 
 def entry(q: dict, result: dict, checks: dict, seconds: float) -> list[str]:
@@ -92,6 +97,10 @@ def entry(q: dict, result: dict, checks: dict, seconds: float) -> list[str]:
              f"  - sources: {cited}"]
     if result["model_reply"] and result["model_reply"] != result["answer"]:
         lines.append(f"  - model said: {' '.join(result['model_reply'].split())}")
+    if result.get("copied_words") and result["copied_words"] != result["answer"]:
+        lines.append(f"  - before conversion to digits: {' '.join(result['copied_words'].split())}")
+    if result.get("recopied"):
+        lines.append("  - asked a second time because a number or date was not copied")
     if result.get("refused_by_check"):
         lines.append("  - refused by the second check")
     if result.get("asked_again"):
@@ -131,7 +140,7 @@ def main(argv=None) -> None:
     for name, passed, total, mark in scores(done):
         percent = 100 * passed / total if total else 0
         report.append(f"| {name} | {passed}/{total} | {percent:.0f}% | {mark}% | "
-                      f"{'pass' if total and percent >= mark else 'FAIL'} |")
+                      f"{'-' if not total else 'pass' if percent >= mark else 'FAIL'} |")
     report += ["", f"Seconds per question: middle {statistics.median(times):.1f}, slowest {max(times):.1f}, "
                    f"total {sum(times):.0f}.", "", "## Every wrong or doubtful answer", "", *(bad or ["none"]),
                "", "## All answers", "", *entries]

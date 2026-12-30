@@ -1,6 +1,6 @@
-{"type": "english", "question": "What time does the library open?", "evidence": ["opens at 8:30"], "language": "English", "answer": ["8:30|साढ़े आठ"]}
+{"type": "english", "question": "What time does the library open?", "evidence": ["opens at 8:30"], "language": "English", "answer": ["8:30"]}
 {"type": "english", "question": "How many books can a student borrow at a time?", "evidence": ["borrow four books"], "language": "English", "answer": ["four|4"]}
-{"type": "english", "question": "What time does the hostel gate close?", "evidence": ["साढ़े नौ बजे"], "language": "English", "answer": ["9:30|half past nine"]}
+{"type": "english", "question": "What time does the hostel gate close?", "evidence": ["साढ़े नौ बजे"], "language": "English", "answer": ["साढ़े नौ|9:30"]}
 {"type": "english", "question": "Who is the badminton coach?", "evidence": ["badminton coach is Ms. Iyer"], "language": "English", "answer": ["Iyer"]}
 {"type": "english", "question": "Who coaches the cricket team?", "evidence": ["cricket coach is Mr. Rawat"], "language": "English", "answer": ["Rawat"]}
 {"type": "english", "question": "When is football practice held?", "evidence": ["every Tuesday at 5 PM"], "language": "English", "answer": ["Tuesday", "5"]}
@@ -10,24 +10,24 @@
 {"type": "english", "question": "What is the password word for store record A-0042?", "evidence": ["record A-0042 is granite"], "language": "English", "answer": ["granite"]}
 {"type": "english", "question": "How many chairs does store record B-0317 hold?", "evidence": ["record B-0317", "holds 88 chairs"], "language": "English", "answer": ["88"]}
 {"type": "english", "question": "Which officer checks store record C-0987?", "evidence": ["record C-0987", "officer number 25"], "language": "English", "answer": ["25"]}
-{"type": "hindi", "question": "छात्रावास की वार्षिक फीस कितनी है?", "evidence": ["बत्तीस हजार रुपये"], "language": "Hindi", "answer": ["बत्तीस हज़ार|बत्तीस हजार|32,000|32000|battees hazaar|battis hazar|battis hazaar|thirty-two thousand|thirty two thousand"]}
-{"type": "hindi", "question": "आवेदन की अंतिम तिथि क्या है?", "evidence": ["15 July"], "language": "Hindi", "answer": ["15 July|15 जुलाई|July 15"]}
+{"type": "hindi", "question": "छात्रावास की वार्षिक फीस कितनी है?", "evidence": ["बत्तीस हजार रुपये"], "language": "Hindi", "answer": ["बत्तीस हज़ार|बत्तीस हजार|32000"]}
+{"type": "hindi", "question": "आवेदन की अंतिम तिथि क्या है?", "evidence": ["15 July"], "language": "Hindi", "answer": ["15 July"]}
 {"type": "hindi", "question": "पुनर्मूल्यांकन शुल्क कितना है?", "evidence": ["450 रुपये"], "language": "Hindi", "answer": ["450"]}
 {"type": "hindi", "question": "रात का खाना कब मिलता है?", "evidence": ["आठ बजे से नौ बजे"], "language": "Hindi", "answer": ["आठ|8", "नौ|9"]}
 {"type": "hindi", "question": "छुट्टी पर जाने से पहले किसकी अनुमति जरूरी है?", "evidence": ["वार्डन से लिखित अनुमति"], "language": "Hindi", "answer": ["वार्डन|warden"]}
 {"type": "hindi", "question": "प्रवेश के लिए बारहवीं में कम से कम कितने प्रतिशत अंक चाहिए?", "evidence": ["55 प्रतिशत"], "language": "Hindi", "answer": ["55"]}
-{"type": "hindi", "question": "मेरिट सूची कब लगती है?", "evidence": ["25 July"], "language": "Hindi", "answer": ["25 July|25 जुलाई|July 25"]}
-{"type": "hindi", "question": "पुस्तकालय कितने बजे खुलता है?", "evidence": ["opens at 8:30"], "language": "Hindi", "answer": ["8:30|साढ़े आठ"]}
+{"type": "hindi", "question": "मेरिट सूची कब लगती है?", "evidence": ["25 July"], "language": "Hindi", "answer": ["25 July"]}
+{"type": "hindi", "question": "पुस्तकालय कितने बजे खुलता है?", "evidence": ["opens at 8:30"], "language": "Hindi", "answer": ["8:30"]}
 {"type": "hindi", "question": "क्या परीक्षा कक्ष में मोबाइल फोन ले जा सकते हैं?", "evidence": ["मोबाइल फोन लाना मना है"], "language": "Hindi", "answer": ["नहीं|मना"]}
-{"type": "hinglish", "question": "Library book late ho jaye to kitna fine hai?", "evidence": ["5 rupees per day"], "language": "Hinglish", "answer": ["5|paanch|five"]}
+{"type": "hinglish", "question": "Library book late ho jaye to kitna fine hai?", "evidence": ["5 rupees per day"], "language": "Hinglish", "answer": ["5"]}
 {"type": "hinglish", "question": "Application form ki fees kitni hai?", "evidence": ["600 रुपये"], "language": "Hinglish", "answer": ["600"]}
 {"type": "hinglish", "question": "Kabaddi practice kab hoti hai?", "evidence": ["every Wednesday at 3 PM"], "language": "Hinglish", "answer": ["Wednesday|budhwar", "3"]}
-{"type": "hinglish", "question": "Hostel ki saalana fees kitni hai?", "evidence": ["बत्तीस हजार रुपये"], "language": "Hinglish", "answer": ["बत्तीस हज़ार|बत्तीस हजार|32,000|32000|battees hazaar|battis hazar|battis hazaar|thirty-two thousand|thirty two thousand"]}
-{"type": "hinglish", "question": "Raat ka khana kitne baje milta hai?", "evidence": ["आठ बजे से नौ बजे"], "language": "Hinglish", "answer": ["8|aath", "9|nau"]}
+{"type": "hinglish", "question": "Hostel ki saalana fees kitni hai?", "evidence": ["बत्तीस हजार रुपये"], "language": "Hinglish", "answer": ["बत्तीस हज़ार|बत्तीस हजार|32000"]}
+{"type": "hinglish", "question": "Raat ka khana kitne baje milta hai?", "evidence": ["आठ बजे से नौ बजे"], "language": "Hinglish", "answer": ["आठ|8", "नौ|9"]}
 {"type": "hinglish", "question": "Exam me pass hone ke liye kitne marks chahiye?", "evidence": ["36 out of 100"], "language": "Hinglish", "answer": ["36"]}
 {"type": "hinglish", "question": "Volleyball ka coach kaun hai?", "evidence": ["volleyball coach is Mr. Khan"], "language": "Hinglish", "answer": ["Khan"]}
-{"type": "hinglish", "question": "Counselling me kitne photo le jaane hain?", "evidence": ["three passport size photographs"], "language": "Hinglish", "answer": ["3|three|teen"]}
-{"type": "hinglish", "question": "Library kitne din ke liye book deti hai?", "evidence": ["fourteen days"], "language": "Hinglish", "answer": ["14|fourteen|chaudah"]}
+{"type": "hinglish", "question": "Counselling me kitne photo le jaane hain?", "evidence": ["three passport size photographs"], "language": "Hinglish", "answer": ["three|3"]}
+{"type": "hinglish", "question": "Library kitne din ke liye book deti hai?", "evidence": ["fourteen days"], "language": "Hinglish", "answer": ["fourteen|14"]}
 {"type": "hinglish", "question": "Store record A-0042 ka password word kya hai?", "evidence": ["record A-0042 is granite"], "language": "Hinglish", "answer": ["granite"]}
 {"type": "table", "question": "What is the BSc tuition fee?", "evidence": ["Course: BSc", "Tuition fee: 18750"], "language": "English", "answer": ["18750|18,750"]}
 {"type": "table", "question": "Which course has 45 seats?", "evidence": ["Course: BCA", "Seats: 45"], "language": "English", "answer": ["BCA"]}
