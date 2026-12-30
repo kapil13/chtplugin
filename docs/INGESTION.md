@@ -63,6 +63,20 @@ Peak memory: API server 84 MB, PDF reader 54 MB, Ollama 1.34 GB, GPU about 1.1 G
 
 The server was killed with 336 of 666 chunks embedded and started again. Those 336 rows were not written again, and the document finished with 666 chunks and no duplicates. It was ready 382 s after the restart, mostly waiting for the job lock to run out.
 
+#### Second run, same day, at commit `d9ced9b`
+
+Same laptop and files. The pages are light (139 words each). The chat model was unloaded first, so memory while answering is not included.
+
+| Pages | Chunks | Reading | Embedding | Upload to ready |
+|---|---|---|---|---|
+| 100 | 133 | 5.6 s | 4.4 s | 11.3 s |
+| 500 | 666 | 28.3 s | 20.8 s | 50.1 s |
+| 1,000 | 1,333 | 62.2 s | 41.3 s | 104.5 s |
+
+Peak memory: Ollama (BGE-M3) 1.27 GB, PostgreSQL at most 196 MB (added working sets, shared memory counted more than once), API server and worker 123 MB, PDF reader 63 MB, GPU 1,376 MB of 4,096 (whole card).
+
+Small PDFs (typed English, typed Hindi, mixed, tables, two columns, scanned, numbers) were ready in 2.2 to 3.5 s. Damaged and password-protected files failed with a reason, and a duplicate upload was refused (409). The server was killed with 304 of 666 chunks embedded: ready 374 s after the restart, 666 chunks, 666 embeddings, none written again.
+
 **Unknown:** OCR accuracy on real scans, table quality on real documents, embedding time for real documents, a kill during reading, Ollama stopping during a run.
 
 ## 5. Benchmark plan and targets
