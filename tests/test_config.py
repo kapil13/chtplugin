@@ -1,0 +1,28 @@
+import pytest
+
+from app.config import ConfigError, load_settings
+
+BASE = {"DATABASE_URL": "postgresql://x@localhost/db"}
+
+
+def test_defaults():
+    s = load_settings(BASE)
+    assert s.public_url == "http://127.0.0.1:8000"
+    assert s.num_ctx == 4096
+    assert s.enable_docs is False
+
+
+def test_public_url_is_normalised():
+    assert load_settings({**BASE, "PUBLIC_URL": "HTTPS://Chat.Example/"}).public_url == "https://chat.example"
+
+
+@pytest.mark.parametrize("env", [
+    {},
+    {**BASE, "NUM_CTX": "many"},
+    {**BASE, "NUM_CTX": "0"},
+    {**BASE, "PUBLIC_URL": "chat.example"},
+    {**BASE, "PUBLIC_URL": "http://chat.example/path"},
+])
+def test_bad_values_are_rejected(env):
+    with pytest.raises(ConfigError):
+        load_settings(env)
