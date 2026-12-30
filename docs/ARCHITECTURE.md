@@ -93,9 +93,9 @@ erDiagram
 | `admin_users` | id, username (unique), password_hash, created_at |
 | `admin_sessions` | token_hash (key), admin_id, expires_at |
 | `settings` | one row: bot_name, logo, colour, welcome_message, languages[], allowed_origins[], retention_days |
-| `documents` | id, filename, file_path, sha256, status (pending, processing, ready, failed), error, created_at |
+| `documents` | id, filename, file_path, sha256, status (pending, processing, ready, failed), error, attempts, replaces_id, created_at |
 | `chunks` | id, document_id (delete cascades), page, position, kind (text, table), content, embedding vector(1024) |
-| `conversations` | id (random UUID), created_at, last_active_at |
+| `conversations` | id, token_hash (unique), created_at, last_active_at |
 | `messages` | id, conversation_id (delete cascades), role, content, sources (JSON), created_at |
 
 There is no tenant column: one installation serves one organisation. Embeddings use cosine distance. A vector index is added only if search is measured to be slow.
@@ -112,9 +112,26 @@ flowchart LR
 - Each table row is stored with its title and column headings, for example `Fee structure | Course: B.Tech CSE | Year: 2 | Fee: ...`.
 - A table continuing onto the next page inherits the previous headings. Merged cells and complex layouts may still fail and need testing.
 - Starting chunk size: about 500 tokens with a small overlap. Tuned by test.
-- Processing runs in the background. Rows left in `processing` after a restart go back to `pending`.
-- Replace: new chunks are built first, then swapped in one transaction. Search never sees a half-updated document.
+- Replace: the new file is a new `documents` row with `replaces_id`. The old one keeps answering until the new one is `ready`.
 - Delete: removes the file, the row and its chunks.
+
+### Background processing and recovery
+
+The `documents` table is the job list. There is no separate queue.
+
+1. Upload writes the file to a temporary name, renames it, then inserts a `pending` row.
+2. One worker inside the FastAPI process claims the oldest `pending` row (`FOR UPDATE SKIP LOCKED`), sets `processing` and adds 1 to `attempts`.
+3. It extracts, chunks and embeds. No chunk is saved yet.
+4. In one transaction it inserts all chunks, sets `ready` and, for a replacement, deletes the old document.
+5. An error sets `failed` with a readable reason.
+
+After a restart:
+
+- Rows left in `processing` go back to `pending`. They have no partial chunks, because chunks are saved only in step 4.
+- A row that has already had 3 attempts becomes `failed`, so one bad PDF cannot crash the server in a loop.
+- A file with no row (stopped between rename and insert) is removed.
+
+This assumes exactly one app process.
 
 ## 7. Question to answer (RAG)
 
@@ -143,6 +160,24 @@ sequenceDiagram
 - Document text is passed as quoted reference material. The model has no tools and cannot change anything.
 - Model names and context length are configuration. The context length is set explicitly.
 
+### Embeddings with BGE-M3
+
+Version 1 runs BGE-M3 through Ollama. Ollama's library lists it as [`bge-m3`](https://ollama.com/library/bge-m3) (about 1.2 GB, inputs up to 8192 tokens), served by `POST /api/embed`. **It has not been run for this project yet.**
+
+```text
+ollama pull bge-m3
+POST {OLLAMA_URL}/api/embed
+{"model": "bge-m3", "input": ["chunk 1", "chunk 2"], "truncate": false}
+-> {"embeddings": [[...1024 numbers], [...]]}
+```
+
+- Only `llm.py` calls it: in batches during document processing, and once per question.
+- `truncate: false` makes an oversized chunk an error instead of being cut silently.
+- The app checks that each vector has 1024 numbers, matching `vector(1024)`.
+- Only dense vectors are used. BGE-M3's sparse and multi-vector modes are not used.
+- Changing the embedding model means processing every document again.
+- Fallback if the model test shows poor results through Ollama: run `BAAI/bge-m3` inside the app with `sentence-transformers`. That adds PyTorch, so it needs approval first.
+
 ## 8. API
 
 All paths start with `/api/v1`. Errors are `{"error": {"code": "...", "message": "..."}}` with no internal details.
@@ -150,7 +185,7 @@ All paths start with `/api/v1`. Errors are `{"error": {"code": "...", "message":
 | Public | Purpose |
 | --- | --- |
 | `GET /config` | Name, logo, colour, welcome message, languages |
-| `POST /chat` | `{question, language?, conversation_id?}`, streams server-sent events: `token`, `sources`, `done`, `error` |
+| `POST /chat` | `{question, language?, conversation_token?}`, streams server-sent events: `meta` (token), `token`, `sources`, `done`, `error` |
 | `GET /health` | Alive or not, nothing more |
 
 | Admin (session required) | Purpose |
@@ -166,28 +201,70 @@ Voice adds `POST /speech/transcribe` and `POST /speech/synthesize` later. Develo
 
 ## 9. Widget and iframe
 
+The website adds one line:
+
 ```html
 <script src="https://chat.college.example/saarthi.js" defer></script>
 ```
 
-- The loader creates the button and an iframe pointing to `/widget` on the SaarthiAI server.
-- The iframe isolates styles and scripts. It gets microphone permission only when voice is added.
-- `/widget` sends `Content-Security-Policy: frame-ancestors` built from the allowed sites. With none configured, other sites cannot embed it.
-- The chat page calls the API from its own origin, so no cross-origin (CORS) access is opened in version 1.
+**What `/saarthi.js` does**
+
+1. FastAPI serves it, filling in the button colour and bot name. The script then needs no cross-origin request.
+2. It reads its own address (`document.currentScript.src`) to know the SaarthiAI server.
+3. It adds one floating button to the page.
+4. On the first click it creates an iframe pointing to `{server}/widget`. Later clicks show or hide it.
+5. It accepts only a "close" message from that iframe, after checking the message's origin and source window.
+
+**What `/widget` does**
+
+1. FastAPI returns the chat page with `Content-Security-Policy: frame-ancestors 'self' <allowed sites>`, built from the settings on every request (not cached).
+2. The browser refuses to show the page inside any site that is not listed. With no site listed, only the SaarthiAI server itself can show it.
+3. The page loads `/api/v1/config`, then sends questions to `/api/v1/chat` on its own origin.
+
+```text
+College page -> loads saarthi.js -> button -> iframe /widget -> /api/v1/chat
+```
+
+A website with its own Content Security Policy must allow the SaarthiAI address in `script-src` and `frame-src`. Microphone permission is added to the iframe only at the voice stage.
 
 ## 10. Security boundaries
 
 | Boundary | Controls |
 | --- | --- |
-| Visitor (untrusted) | No login. Rate limit per IP, question length limit, can read only public settings and chat |
+| Visitor (untrusted) | No login. Limits below. Can read only public settings and chat |
 | Admin | Argon2 password hash; random session token stored hashed; HttpOnly, Secure, SameSite=Strict cookie; Origin check on changes; login attempts limited; first admin made by a command, no default password |
 | Uploads | Admin only; PDF checked by content, size and page limits; stored under generated names |
 | Internal | Database and Ollama listen only on the server; secrets in `.env`, never committed |
 | Logs | No passwords, tokens or message text |
 
-Limits of these controls: the allowed-sites list stops other websites embedding the chat, but not a program calling the public API directly; rate limits are the protection there. A conversation id works like a password to that conversation. Only public documents should be uploaded.
+### Direct API misuse
 
-Rate limits are kept in memory, which suits one process. Behind the proxy, the client IP is trusted only from the proxy.
+The chat API is public because visitors have no login. **Anyone can call it with a script, and version 1 cannot fully prevent that.** It limits the damage:
+
+| Control | Starting value (to confirm) |
+| --- | --- |
+| Requests per IP on `/chat` | 10 a minute, 200 a day |
+| Answers generated at once | 2, with a short queue, then "busy" |
+| Question length | 1,000 characters |
+| Request body size | 16 KB for chat |
+| Answer length and time | Capped |
+
+- **Origin check:** `/chat` rejects a request whose `Origin` is not the SaarthiAI server's own address. This stops other websites' browser code. A script can fake the header, so it is not authentication.
+- **Two different checks:** `frame-ancestors` controls which websites can show the widget. The `Origin` check controls which browser pages can call the API.
+- **No CORS** is opened in version 1.
+- Limits are kept in memory, which suits one process. The client IP is taken from the proxy header only when the request comes from the trusted proxy.
+- Visitors behind one shared network share an IP limit.
+
+### Conversation security
+
+- The server creates the token with Python's `secrets.token_urlsafe(32)` (256 random bits). The browser never chooses it.
+- The database stores only its SHA-256 hash.
+- It travels in the request body over HTTPS, never in a URL, and is not logged.
+- The chat page keeps it in `sessionStorage`, so closing the tab drops it.
+- It expires after 24 hours without use (to confirm). An unknown or expired token starts a new conversation without saying why.
+- No public endpoint returns chat history, so a stolen token can only continue that chat. A follow-up could still reveal earlier context.
+
+Only public documents should be uploaded.
 
 Retention: chats older than `retention_days` are deleted daily. Backups keep deleted data until the backup itself expires.
 
@@ -202,6 +279,41 @@ Retention: chats older than `retention_days` are deleted daily. Backups keep del
 - Backup covers the database and PDF files together. Restore is tested before release.
 - The Docker setup is tried on a second machine or a Linux virtual machine, early and again before release.
 - An offline organisation needs model files copied by hand.
+
+### Development laptop (16 GB RAM, RTX 3050 4 GB VRAM)
+
+**Not tested.** Ollama lists these [download sizes](https://ollama.com/library/gemma4/tags):
+
+| Model | Size | Against 4 GB VRAM |
+| --- | --- | --- |
+| `gemma4:e4b` (Q4_K_M) | 6.6 GB | Does not fit |
+| `gemma4:e4b-it-qat` | 6.1 GB | Does not fit |
+| `gemma4:e2b-it-qat` | 4.3 GB | Slightly over |
+
+None fits fully in the GPU. Ollama can place part of a model in system RAM, which is slower. So E4B may run but may be too slow.
+
+Plan:
+
+1. Test `gemma4:e4b-it-qat` with a 4096-token context.
+2. If too slow or out of memory, use `gemma4:e2b-it-qat` for development, and check Hindi and Hinglish quality again.
+3. Run BGE-M3 on the CPU (`num_gpu: 0`) so the chat model keeps the GPU.
+4. If both are too slow, keep developing with E2B and test quality on a stronger machine.
+
+The model name is configuration, so switching needs no code change. `scripts/model_check.py` measures speed on any machine.
+
+### Organisation server
+
+**Provisional estimates, not based on any test.** They become requirements only after benchmarks.
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| Use | Text chat, few users at once | Text and voice, several users at once |
+| CPU | 8 cores | 8 to 16 cores |
+| RAM | 16 GB | 32 GB |
+| GPU | NVIDIA with 8 GB VRAM | NVIDIA with 16 GB VRAM |
+| Disk | 50 GB SSD | 100 GB SSD |
+
+To confirm them: measure time to first words and total time with 1, 5 and 10 users at once, plus peak RAM and VRAM. A CPU-only server is for demos until measured.
 
 ## 12. Build order
 
@@ -237,15 +349,19 @@ Note: the chat and admin pages (6) need the API, so endpoints are written with s
 | 1 | Regional language | None chosen |
 | 2 | Demo organisation | Made-up college |
 | 3 | Server hardware | Unknown; NVIDIA GPU preferred |
-| 4 | Gemma model tag | `gemma4:e4b`; its Ollama download is several GB larger than first estimated, so test laptop memory first |
+| 4 | Gemma model | Test `gemma4:e4b-it-qat`; fall back to `gemma4:e2b-it-qat` on the laptop |
 | 5 | Hinglish reply script | English letters, same style as the question |
 | 6 | Chat retention period | None chosen |
-| 7 | Upload, page and rate limits | To be set |
+| 7 | Upload, page and rate limits | Rate limits in section 10; upload 20 MB and 300 pages |
 | 8 | Python and PostgreSQL versions | To be fixed at project setup |
 | 9 | Speech to text | SraVaani 1.5 (needs a Hugging Face login); Whisper for English only if testing needs it |
 | 10 | Text to speech | Test Indic Tiny TTS first; browser voice only with the organisation's approval |
 | 11 | Audio conversion for browser recordings | Probably ffmpeg; decide at voice stage |
 | 12 | HTTPS certificate for a server with no public domain | Organisation's IT to provide |
+
+| 13 | Conversation expiry | 24 hours without use |
+| 14 | Server hardware tables | Provisional until benchmarked |
+| 15 | Embedding route | BGE-M3 through Ollama |
 
 ## 15. Not in version 1
 
