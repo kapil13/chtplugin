@@ -49,7 +49,21 @@ A test with two worker processes, a stand-in for Ollama, 1,400 pages in three fi
 
 **Estimates:** 10,000 typed pages need about 6 minutes of reading on one core. 1,000 scanned pages need about 20 to 30 minutes. A typed page gave about 3 chunks in these files.
 
-**Unknown:** embedding time (probably the longest step), OCR accuracy on real scans, table quality on real documents, speed on Windows.
+### Windows laptop with real BGE-M3 (30 December 2026)
+
+16 GB RAM, RTX 3050 4 GB. Uploaded through the API with one worker; **generated** PDFs with about 1.3 chunks per page. Measured at commit `0e44aa3`.
+
+| Pages | Chunks | Reading | Embedding | Upload to ready |
+|---|---|---|---|---|
+| 100 | 133 | about 7 s | about 5 s | 14 s |
+| 500 | 666 | about 35 s | about 29 s | 66 s |
+| 1,000 | 1,333 | about 82 s | about 62 s | 147 s |
+
+Peak memory: API server 84 MB, PDF reader 54 MB, Ollama 1.34 GB, GPU about 1.1 GB. PostgreSQL was not measured. Only about 400 MB of RAM was free at times, so other programs may have affected the times.
+
+The server was killed with 336 of 666 chunks embedded and started again. Those 336 rows were not written again, and the document finished with 666 chunks and no duplicates. It was ready 382 s after the restart, mostly waiting for the job lock to run out.
+
+**Unknown:** OCR accuracy on real scans, table quality on real documents, embedding time for real documents, a kill during reading, Ollama stopping during a run.
 
 ## 5. Benchmark plan and targets
 
