@@ -1,12 +1,12 @@
 # SaarthiAI architecture (version 1)
 
-Status: **in development**. Built so far: configuration, database schema, health check and the model check script. No model has been run or measured.
+Status: **in development**. Built so far: configuration, database schema, health check, admin login and the model check script. No model has been run or measured.
 
 SaarthiAI is a self-hosted chatbot. Each organisation runs one installation on its own server. Visitors ask questions in English, Hindi, one regional language or Hinglish, and get answers from the organisation's own PDFs.
 
 ## 1. Repository today
 
-`app/` (config, database, FastAPI app), `migrations/`, `scripts/model_check.py` and `tests/`. The layout in section 3 is the target; the other files are not written yet.
+`app/` (config, database, FastAPI app, admin login), `migrations/`, `scripts/model_check.py` and `tests/`. The layout in section 3 is the target; the other files are not written yet.
 
 ## 2. System overview
 
@@ -233,11 +233,24 @@ A website with its own Content Security Policy must allow the SaarthiAI address 
 | Boundary | Controls |
 | --- | --- |
 | Visitor (untrusted) | No login. Limits below. Can read only public settings and chat |
-| Admin | Argon2 password hash; random session token stored hashed; HttpOnly, Secure, SameSite=Strict cookie; Origin check on changes; login attempts limited; first admin made by a command, no default password |
+| Admin | See admin login below |
 | Uploads | Admin only; PDF checked by content, size and page limits; stored under generated names |
 | Internal | Database and Ollama listen only on the server; secrets in `.env`, never committed |
 | Logs | No passwords, tokens or message text |
 | Telemetry | FastAPI's built-in telemetry is switched off |
+
+### Admin login
+
+| Control | Value | Basis |
+| --- | --- | --- |
+| Password | argon2id; 15 to 128 characters | [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators): 15 minimum for password-only login |
+| Session | Random token, only its SHA-256 stored; HttpOnly, SameSite=Strict cookie, Secure on HTTPS | |
+| Session end | 30 minutes idle, 8 hours total, logout, password reset. Configurable | [OWASP session cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) ranges |
+| Failed logins | 5 per address in 15 minutes; 100 per username in an hour | Our choice; NIST caps failures at 100 |
+| Cross-site requests | Changes need `Origin` equal to `PUBLIC_URL` | |
+| First admin | `python -m scripts.create_admin`, no default password | |
+
+Known gaps: no leaked-password list (NIST requires one) and no second factor. Login counts are kept in memory, so a restart clears them. Someone who knows the username can block that login for up to an hour. Behind a proxy on another address, uvicorn must be told to trust it (`FORWARDED_ALLOW_IPS`), or all visitors share one address.
 
 ### Direct API misuse
 
@@ -319,19 +332,26 @@ To confirm them: measure time to first words and total time with 1, 5 and 10 use
 
 ## 12. Build order
 
-1. Architecture and project setup
-2. Model and embedding tests (language quality, Hinglish, speed, memory)
-3. Database
-4. Backend and document processing
-5. RAG and PDF question answering, including tables, follow-ups and "not found"
-6. Chat page and admin page
-7. Documented APIs
-8. Loader and iframe
-9. Security testing
-10. Voice
-11. Deployment and demo
+1. Admin login and sessions (done)
+2. PDF upload, validation and document management, including duplicates
+3. Ingestion with job status, retries and recovery
+4. Text and table extraction that keeps headings
+5. Chunking that keeps document structure
+6. Embeddings behind a replaceable interface
+7. Hybrid retrieval: keyword and vector search
+8. Reranking, only if a benchmark shows it helps
+9. Grounded answers with sources and refusal
+10. Conversation memory and follow-ups
 
-Note: the chat and admin pages (6) need the API, so endpoints are written with steps 4 to 6. Step 7 finishes and documents them.
+Chat page, admin page, widget, security testing, voice and deployment follow. The evaluation set (English, Hindi, Hinglish) is started before step 7, so retrieval choices are measured.
+
+Known work for later steps:
+
+- `documents.sha256` is not unique yet, so duplicates are possible (step 2).
+- `chunks.embedding` is fixed at 1024 numbers and does not record its model. A model with another size needs a migration (step 6).
+- PostgreSQL has `english` and `hindi` text search settings, but Hinglish in English letters matches neither well (step 7).
+- The first migration creates the `vector` extension, which normally needs a database superuser. Decide the app's database user before deployment.
+- Each request opens a new database connection. Add a pool if load tests show a need.
 
 ## 13. Testing
 
@@ -353,7 +373,7 @@ Note: the chat and admin pages (6) need the API, so endpoints are written with s
 | 3 | Server hardware | Unknown; NVIDIA GPU preferred |
 | 4 | Gemma model | Test `gemma4:e4b-it-qat`; fall back to `gemma4:e2b-it-qat` on the laptop |
 | 5 | Hinglish reply script | English letters, same style as the question |
-| 6 | Chat retention period | None chosen |
+| 6 | Chat retention period | None chosen; stored as empty, nothing is deleted |
 | 7 | Upload, page and rate limits | Rate limits in section 10; upload 20 MB and 300 pages |
 | 8 | Python and PostgreSQL versions | To be fixed at project setup |
 | 9 | Speech to text | SraVaani 1.5 (needs a Hugging Face login); Whisper for English only if testing needs it |
