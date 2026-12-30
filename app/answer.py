@@ -22,6 +22,7 @@ RULES = (
     "A fact about a similar but different thing is not an answer. Never guess or use other knowledge.\n"
     "Otherwise answer briefly and end with the numbers of the sources you used, like [2]."
 )
+TOP_CHUNKS = 5
 CITATION = re.compile(r"\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
 
 
@@ -41,7 +42,9 @@ def cited(reply: str, count: int) -> list[int]:
 def answer(conn, question: str, settings) -> dict:
     spoken = language.detect(question)
     vector = embed([question], settings.ollama_url, settings.embed_model, settings.extract_timeout)[0]
-    rows = search.search(conn, question, vector, settings.embed_model)
+    # Meaning search only: adding keyword results pushed a right chunk out of the top 5 in testing.
+    best = search.vector_ids(conn, vector, settings.embed_model, TOP_CHUNKS)
+    rows = search.chunk_rows(conn, [i for i, _ in best])
     reply = chat(RULES, prompt(question, rows, spoken), settings.ollama_url, settings.chat_model,
                  settings.num_ctx, settings.extract_timeout) if rows else ""
     used = [] if "NOT_FOUND" in reply else cited(reply, len(rows))
