@@ -127,13 +127,15 @@ def table_text(header, rows) -> str:
     )
 
 
-def repeated_margins(pages) -> set[str]:
+def repeated_margins(pages, body) -> set[str]:
     """Page headers and footers: the same text near the edge on most pages."""
     if len(pages) < 3:
         return set()
     seen = Counter()
     for page in pages:
-        seen.update({re.sub(r"\d+", "#", l["text"]) for l in page["lines"] if page["in_margin"](l)})
+        # Large text is a title, such as "Chapter 2", even when every page starts with one.
+        seen.update({re.sub(r"\d+", "#", l["text"]) for l in page["lines"]
+                     if page["in_margin"](l) and l["size"] < body * 1.15})
     return {text for text, n in seen.items() if n > len(pages) / 2}
 
 
@@ -165,18 +167,19 @@ def read_pages(path, max_pages):
 
 
 def build_blocks(pages):
-    margins = repeated_margins(pages)
     sizes = Counter()
     for page in pages:
         for line in page["lines"]:
             sizes[round(line["size"])] += len(line["text"])
     body = sizes.most_common(1)[0][0] if sizes else 0
+    margins = repeated_margins(pages, body)
 
     blocks, headings, previous_table = [], [], None  # headings: [(rank, text)]
     for number, page in enumerate(pages, 1):
         items = [("table", bbox[1], rows) for bbox, rows in page["tables"]]
         for line in page["lines"]:
-            if page["in_margin"](line) and re.sub(r"\d+", "#", line["text"]) in margins:
+            if (page["in_margin"](line) and line["size"] < body * 1.15
+                    and re.sub(r"\d+", "#", line["text"]) in margins):
                 continue
             if any(x0 <= line["x"] <= x1 and top - 2 <= (line["top"] + line["bottom"]) / 2 <= bottom + 2
                    for (x0, top, x1, bottom), _ in page["tables"]):
