@@ -108,7 +108,7 @@ def answer(conn, question: str, settings) -> dict:
     wrong = not_copied(reply, allowed) if used else []
     recopied, copy_failed = bool(wrong), False
     if wrong:
-        second = again(reply, f"The sources do not write it like this: {'; '.join(wrong)}. "
+        second = again(reply, f"The sources do not have this number or date: {'; '.join(wrong)}. "
                               "Copy every number and date exactly as the sources write it.")
         if second and not not_copied(second, allowed):
             reply = second

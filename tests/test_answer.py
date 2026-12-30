@@ -109,7 +109,7 @@ def test_a_number_not_copied_is_asked_again(conn, model):  # noqa: F811
     model["replies"] = ["Fees battar hazaar hai [1].", "Fees बत्तीस हजार hai [1]."]
     result = answer.answer(conn, "fees kitni hai?", SETTINGS)
     assert (result["answer"], result["recopied"], result["copy_failed"]) == ("Fees 32,000 hai [1].", True, False)
-    assert "like this: hazaar." in model["calls"][1][1]
+    assert "number or date: hazaar." in model["calls"][1][1]
 
 
 @pytest.mark.parametrize("second", ["Fees 72,000 hai [1].", "NOT_FOUND", "Fees बत्तीस हजार hai."])
