@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import subprocess
+from bisect import bisect
 
 import pypdfium2.raw as raw
 from PIL import Image
@@ -34,20 +35,12 @@ def is_scan(page, lines) -> bool:
     return area >= width * height / 2
 
 
-def read_scan(page) -> list[dict] | None:
-    """Lines found on the page, or None if Tesseract could not run."""
-    scale = min(DPI / 72, MAX_SIDE / max(page.get_size()))
-    image = page.render(scale=scale, grayscale=True).to_pil().convert("L")
-    try:
-        angle = grid.skew(image)
-        level = image.rotate(angle, Image.Resampling.BICUBIC, fillcolor=255) if angle else image
-        image = grid.erase_borders(level, round(scale * 72)) or image
-    except Exception:  # only a cleanup: the page as scanned must still be read
-        logging.getLogger("saarthiai").exception("border removal failed")
+def read_words(image, mode="3") -> list[dict] | None:
+    """Words with their boxes in pixels, or None if Tesseract could not run."""
     png = io.BytesIO()
     image.save(png, "PNG", compress_level=1)
     command = [os.environ.get("TESSERACT_CMD", "tesseract"), "stdin", "stdout",
-               "-l", os.environ.get("OCR_LANGUAGES", "hin+eng"), "tsv"]
+               "-l", os.environ.get("OCR_LANGUAGES", "hin+eng"), "--psm", mode, "tsv"]
     try:
         done = subprocess.run(command, input=png.getvalue(), capture_output=True, timeout=60,
                               env={**os.environ, "OMP_THREAD_LIMIT": "1"})
@@ -55,22 +48,90 @@ def read_scan(page) -> list[dict] | None:
         return None
     if done.returncode:
         return None
-    lines = {}
+    words = []
     for row in done.stdout.decode("utf-8", "replace").splitlines()[1:]:
         # level, page, block, paragraph, line, word, left, top, width, height, confidence, text
         cells = row.split("\t")
         if len(cells) == 12 and cells[0] == "5" and cells[11].strip():
-            lines.setdefault(tuple(cells[2:5]), []).append(cells)
+            left, top, width, height = map(int, cells[6:10])
+            words.append({"text": cells[11], "line": tuple(cells[2:5]), "left": left, "top": top,
+                          "right": left + width, "bottom": top + height})
+    return words
+
+
+def lines_of(words, scale) -> list[dict]:
+    lines = {}
+    for word in words:
+        lines.setdefault(word["line"], []).append(word)
     result = []
-    for words in lines.values():
-        top = min(int(w[7]) for w in words) / scale
-        bottom = max(int(w[7]) + int(w[9]) for w in words) / scale
-        left = min(int(w[6]) for w in words) / scale
-        right = max(int(w[6]) + int(w[8]) for w in words) / scale
+    for group in lines.values():
+        top = min(w["top"] for w in group) / scale
+        bottom = max(w["bottom"] for w in group) / scale
+        left = min(w["left"] for w in group) / scale
+        right = max(w["right"] for w in group) / scale
         result.append({
-            "text": fix_danda(" ".join(w[11] for w in words)),
+            "text": fix_danda(" ".join(w["text"] for w in group)),
             # Box height, not a font size: OCR lines are never taken as headings.
             "size": bottom - top, "bold": False, "top": top, "bottom": bottom,
             "x": (left + right) / 2, "font": "", "ocr": True,
         })
     return result
+
+
+def read_tables(image, tables, scale):
+    """(lines outside the tables, [(box in points, rows)]), or None if a table cannot be
+    read completely."""
+    clean = grid.erase_borders(image, round(scale * 72)) or image
+    words = read_words(clean)
+    if words is None:
+        return None
+    outside, cells = [], [{} for _ in tables]
+    for word in words:
+        x, y = (word["left"] + word["right"]) / 2, (word["top"] + word["bottom"]) / 2
+        for table, found in zip(tables, cells):
+            if table.xs[0] < x < table.xs[-1] and table.ys[0] < y < table.ys[-1]:
+                found.setdefault((bisect(table.ys, y) - 1, bisect(table.xs, x) - 1), []).append(word["text"])
+                break
+        else:
+            outside.append(word)
+    result = []
+    for (xs, ys), found in zip(tables, cells):
+        rows = []
+        for r, (top, bottom) in enumerate(zip(ys, ys[1:])):
+            row = []
+            for c, (left, right) in enumerate(zip(xs, xs[1:])):
+                text = found.get((r, c))
+                if not text:
+                    cell = clean.crop((left + 5, top + 5, right - 5, bottom - 5))
+                    if sum(cell.histogram()[:grid.DARK]) > 20:  # ink that OCR skipped: read it alone
+                        text = [w["text"] for w in read_words(cell, "6") or []]
+                        if not text:
+                            return None
+                row.append(fix_danda(" ".join(text or [])))
+            rows.append(row)
+        result.append(((xs[0] / scale, ys[0] / scale, xs[-1] / scale, ys[-1] / scale), rows))
+    return lines_of(outside, scale), result
+
+
+def read_scan(page) -> dict | None:
+    """What OCR finds on the page, or None if Tesseract could not run."""
+    scale = min(DPI / 72, MAX_SIDE / max(page.get_size()))
+    image = page.render(scale=scale, grayscale=True).to_pil().convert("L")
+    unread, plain = False, image
+    try:
+        angle = grid.skew(image)
+        level = image.rotate(angle, Image.Resampling.BICUBIC, fillcolor=255) if angle else image
+        plain = grid.erase_borders(level, round(scale * 72)) or image
+        tables, unread = grid.find_tables(level, round(scale * 72))
+        if tables:
+            found = read_tables(level, tables, scale)
+            if found:
+                return {"lines": found[0], "tables": found[1], "table_unread": unread}
+            unread = True
+    except Exception:  # a table is extra: the plain text below must still be read
+        logging.getLogger("saarthiai").exception("table reading failed")
+        unread = True
+    words = read_words(plain)
+    if words is None:
+        return None
+    return {"lines": lines_of(words, scale), "tables": [], "table_unread": unread}
