@@ -92,6 +92,8 @@ def entry(q: dict, result: dict, checks: dict, seconds: float) -> list[str]:
              f"  - sources: {cited}"]
     if result["model_reply"] and result["model_reply"] != result["answer"]:
         lines.append(f"  - model said: {' '.join(result['model_reply'].split())}")
+    if result.get("refused_by_check"):
+        lines.append("  - refused by the second check")
     if result.get("asked_again"):
         lines.append("  - asked a second time because of the language")
     lines += [f"  - {reason}" for reason in wrong(checks)]

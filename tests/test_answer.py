@@ -11,11 +11,16 @@ SETTINGS = SimpleNamespace(ollama_url="", embed_model="m", chat_model="c", num_c
 @pytest.fixture
 def model(monkeypatch):
     """Stand-ins for both models. `reply` is what the chat model says."""
-    state = {"reply": "", "replies": [], "calls": [], "asked": None}
+    state = {"reply": "", "replies": [], "calls": [], "asked": None,
+             "verdict": "YES", "checked": None}
     monkeypatch.setattr(answer, "embed", lambda texts, *a: [vec(1)])
 
     def chat(system, user, *a):
-        state["asked"] = user
+        if system == answer.RULES:
+            state["asked"] = user
+        if system == answer.CHECK_RULES:
+            state["checked"] = user
+            return state["verdict"]
         state["calls"].append((system, user))
         return state["replies"].pop(0) if state["replies"] else state["reply"]
 
@@ -73,3 +78,15 @@ def test_asks_once_more_when_the_language_is_wrong(conn, model, second, shown): 
     result = answer.answer(conn, "fine kitna hai?", SETTINGS)
     assert (result["answer"], result["asked_again"], len(model["calls"])) == (shown, True, 2)
     assert "You replied: The fine is 5 rupees [1]." in model["calls"][1][1]
+
+
+@pytest.mark.parametrize("verdict", ["NO", "", "Maybe"])
+def test_second_check_refuses_anything_but_yes(conn, model, verdict):  # noqa: F811
+    add(conn, "The fine for a late book is 5 rupees.", vec(1))
+    add(conn, "Uncited text.", vec(0, 1))
+    model.update(reply="It is 5 rupees [1].", verdict=verdict)
+    result = answer.answer(conn, "What is the fine for a lost book?", SETTINGS)
+    assert (result["found"], result["refused_by_check"], result["sources"]) == (False, True, [])
+    assert result["answer"] == answer.NOT_FOUND["English"]
+    assert "late book" in model["checked"] and "Uncited" not in model["checked"]
+    assert "It is 5 rupees" not in model["checked"]
