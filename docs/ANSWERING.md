@@ -15,6 +15,9 @@ python -m scripts.ask "Library book late ho jaye to kitna fine hai?"
 5. A second request gives the model only the question and the cited chunks, and asks whether they answer exactly that. Anything but YES is shown as "not found".
 6. If the answer is in the wrong language, the model is asked once more. The new wording is used only if the language is right and the sources are the same.
 
+7. Amounts and dates must be written as the cited chunk writes them (`app/numbers.py`). If not, the model is asked once more; if it still fails, no number is shown, only the file and page.
+8. Number words that pass are then turned into digits in code (बत्तीस हजार to 32,000, साढ़े नौ बजे to 9:30). When that is not certain, the words stay.
+
 A prompt that does not fit `NUM_CTX` is an error; nothing is cut off silently. Five chunks of 1,600 Hindi characters are about 2,100 tokens.
 
 ## How to test
@@ -49,6 +52,23 @@ On the 25 new trick questions, "not found" went from 20 to 24.
 | Hostel ki saalana fees kitni hai? | Writes "battar hazaar" for बत्तीस (32) thousand. Number words are not caught by the number check. Right before the change |
 | क्या परीक्षा कक्ष में मोबाइल फोन ले जा सकते हैं? | The second check refuses a right answer ("bringing a phone is forbidden"). Right before the change |
 | Counselling me kitne photo le jaane hain? | Right answer in English, also on the second attempt |
+
+## Results with the copy rule
+
+Same date and models. The 94 questions above, and 18 new questions on amounts and dates (`eval/number_questions.jsonl`, asked with `eval/numbers_notice.txt` loaded too). Marking now accepts the document's words or the correct digits.
+
+| Check | 94 questions | 18 number questions, before the rule | with the rule | Pass mark |
+|---|---|---|---|---|
+| Correct, English | 18/18 | 1/5 | 3/5 | 80% |
+| Correct, Hindi | 9/10 | 3/6 | 6/6 | 80% |
+| Correct, Hinglish | 9/11 (10/11 before) | 1/7 | 2/7 | 80% |
+| Says not found | 54/55 | none asked | none asked | 100% |
+| Replies in the question's language | 89/94 (93/94 before) | 18/18 | 17/18 | 95% |
+| Amounts and dates copied as written | 37/39 | 15/15 | 11/15 | 100% |
+
+**It does not pass.** No wrong number was shown, but 6 questions got "please check the page" although the answer is in the document: the model wrote Hindi numbers in English letters (`battis hazaar`) or as digits (`8 baje` for आठ बजे), which the rule does not accept.
+
+With questions that have an answer, the middle time went from 6.5 s to 8.8 s.
 
 ## Time and memory
 
