@@ -54,6 +54,63 @@ def visible(image, box, height) -> bool:
     return high - low > 12
 
 
+def join_chars(chars) -> str:
+    """Words in the order they appear on the page, with a space wherever there is a gap.
+    A PDF may list characters in any order and leave out spaces.
+
+    chars: (character, left, right, font size, pdfium had a space before it), in pdfium's order.
+    """
+    gaps = [b[1] - a[2] for a, b in zip(chars, chars[1:]) if not b[4]]
+    spacing = max(median(gaps), 0) if gaps else 0  # letter-spaced text has a gap everywhere
+
+    def apart(gap, size, spaced):
+        return gap > spacing + 0.15 * size or (spaced and gap > spacing + 0.05 * size)
+
+    runs, previous = [], ""  # [text, left, right, size, space before]
+    for char, left, right, size, spaced in chars:
+        run = runs[-1] if runs else None
+        # A vowel sign or the letter after a virama belongs to the letter before it, wherever
+        # its box is (the sign in "कि" is drawn to the left of the letter it follows).
+        joined = unicodedata.category(char).startswith("M") or unicodedata.combining(previous or " ") == 9
+        if run and (joined or (not apart(left - run[2], size, spaced) and left >= run[1] - 0.3 * size)):
+            run[0] += char
+            run[1], run[2] = min(run[1], left), max(run[2], right)
+        else:
+            runs.append([char, left, right, size, spaced])
+        previous = char
+    runs.sort(key=lambda r: r[1])
+    out, edge = "", 0
+    for text, left, right, size, spaced in runs:
+        out += (" " if out and apart(left - edge, size, spaced) else "") + text
+        edge = right
+    return out
+
+
+def line_text(textpage, text, indices) -> str | None:
+    """The characters at `indices` as one line, or None if position cannot safely give the order:
+    turned text, right-to-left scripts, or characters on more than one line."""
+    chars, baselines, last = [], [], None
+    for i in indices:
+        char = text[i]
+        if char.isspace():
+            continue
+        matrix = raw.FS_MATRIX()
+        raw.FPDFText_GetMatrix(textpage, i, matrix)
+        x, y = ctypes.c_double(), ctypes.c_double()
+        raw.FPDFText_GetCharOrigin(textpage, i, x, y)
+        if matrix.a <= 0 or abs(matrix.b) > 0.01 * matrix.a or unicodedata.bidirectional(char) in ("R", "AL"):
+            return None
+        size = raw.FPDFText_GetFontSize(textpage, i) * abs(matrix.d)
+        left, _, right, _ = textpage.get_charbox(i, loose=True)
+        spaced = last is not None and any(c.isspace() for c in text[last + 1:i])
+        chars.append((char, left, right, size, spaced))
+        baselines.append(y.value)
+        last = i
+    if not chars or max(baselines) - min(baselines) > 0.6 * median(c[3] for c in chars):
+        return None
+    return join_chars(chars)
+
+
 def read_lines(page, textpage):
     """Visible lines in reading order, and whether any hidden text was dropped."""
     count = textpage.count_chars()
@@ -67,7 +124,8 @@ def read_lines(page, textpage):
     def end_line():
         if words:
             lines.append({
-                "text": clean(" ".join(w[0] for w in words)),
+                "text": clean(line_text(textpage, text, [i for w in words for i in w[5]])
+                              or " ".join(w[0] for w in words)),
                 "size": median(w[2] for w in words),
                 "bold": all(w[3] for w in words),
                 "top": height - max(w[1][3] for w in words),
@@ -102,9 +160,21 @@ def read_lines(page, textpage):
         raw.FPDFText_GetFontInfo(textpage, first, name, 128, flags)
         font = name.value.decode("utf-8", "replace")
         bold = raw.FPDFText_GetFontWeight(textpage, first) >= 600 or "bold" in font.lower()
-        words.append((match.group(), box, size, bold, font))
+        words.append((match.group(), box, size, bold, font, range(*match.span())))
     end_line()
     return [line for line in lines if line["text"]], hidden
+
+
+def cell_text(textpage, text, centres, left, bottom, right, top) -> str:
+    """The text inside one table cell, line by line."""
+    lines = [[]]
+    for i, char in enumerate(text):
+        if char == "\n":
+            lines.append([])
+        elif centres[i] and left <= centres[i][0] <= right and bottom <= centres[i][1] <= top:
+            lines[-1].append(i)
+    return clean(" ".join(
+        line_text(textpage, text, line) or text[line[0]:line[-1] + 1] for line in lines if line))
 
 
 def read_tables(plumber_page, textpage):
@@ -112,11 +182,19 @@ def read_tables(plumber_page, textpage):
     if plumber_page.rotation:
         return []
     height, found = plumber_page.height, []
-    for table in plumber_page.find_tables():
+    tables = plumber_page.find_tables()
+    if not tables:
+        return []
+    text = "".join(chr(raw.FPDFText_GetUnicode(textpage, i)) for i in range(textpage.count_chars()))
+    centres = []
+    for i, char in enumerate(text):
+        box = None if char.isspace() else textpage.get_charbox(i)
+        centres.append(box and ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2))
+    for table in tables:
         rows = []
         for row in table.rows:
             rows.append([
-                clean(textpage.get_text_bounded(c[0], height - c[3], c[2], height - c[1])) if c else ""
+                cell_text(textpage, text, centres, c[0], height - c[3], c[2], height - c[1]) if c else ""
                 for c in row.cells
             ])
         if len(rows) >= 2 and len(rows[0]) >= 2:
