@@ -1,6 +1,9 @@
 """Find the chunks that best match a question. Only `ready` documents are searched."""
 import json
 
+RRF_K = 60  # the usual constant for reciprocal rank fusion
+CANDIDATES = 20  # taken from each method before merging
+
 # A failed or half-processed document can still have chunks, so every query joins on status.
 FROM = "FROM chunks c JOIN documents d ON d.id = c.document_id AND d.status = 'ready'"
 
@@ -42,3 +45,19 @@ def chunk_rows(conn, ids: list[int]) -> list[dict]:
     ).fetchall()
     found = {row[0]: dict(zip(keys, row)) for row in rows}
     return [found[i] for i in ids if i in found]
+
+
+def fuse(*rankings: list[int]) -> list[int]:
+    """Reciprocal rank fusion: merge ranked id lists without comparing their different scores."""
+    score = {}
+    for ranking in rankings:
+        for place, item in enumerate(ranking, 1):
+            score[item] = score.get(item, 0) + 1 / (RRF_K + place)
+    return sorted(score, key=lambda item: (-score[item], item))
+
+
+def search(conn, question: str, vector: list[float], model: str, k: int = 5) -> list[dict]:
+    """The k best chunks for a question and its embedding."""
+    meaning = [i for i, _ in vector_ids(conn, vector, model, CANDIDATES)]
+    words = [i for i, _ in keyword_ids(conn, question, CANDIDATES)]
+    return chunk_rows(conn, fuse(meaning, words)[:k])

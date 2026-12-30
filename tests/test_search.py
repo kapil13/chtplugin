@@ -72,3 +72,16 @@ def test_keyword_search_reads_headings_and_skips_unready_documents(conn):
     good = add(conn, "practice on Wednesday", vec(1), heading=["Kabaddi"])
     assert [i for i, _ in search.keyword_ids(conn, "kabaddi?", 5)] == [good]
     assert search.keyword_ids(conn, "?", 5) == []
+
+
+def test_fuse_prefers_what_both_methods_rank_well():
+    assert search.fuse([1, 2, 3], [2, 4])[0] == 2
+    assert search.fuse([], []) == []
+
+
+def test_search_merges_both_methods(conn):
+    both = add(conn, "badminton coach", vec(1, 0))
+    words_only = add(conn, "badminton kit", vec(0, 1), model="old")
+    meaning_only = add(conn, "shuttle trainer", vec(1, 1))
+    found = [r["id"] for r in search.search(conn, "badminton coach", vec(1, 0), "m")]
+    assert found[0] == both and set(found) == {both, words_only, meaning_only}
