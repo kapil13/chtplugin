@@ -7,6 +7,7 @@ from typing import NamedTuple
 from PIL import Image, ImageDraw
 
 DARK = 160  # grey level below which a pixel counts as ink
+FAINT = 25  # grey levels darker than the paper that still make a border line
 NEAR = 8  # pixels within which two line ends or positions are the same
 
 
@@ -27,6 +28,14 @@ def skew(image) -> float:
     return max((a / 5 for a in range(-15, 16)), key=lambda a: (sharpness(a), -abs(a)))
 
 
+def lines_ink(image):
+    """1 where a pixel could belong to a border. Borders are often light grey, and scanned
+    paper is often not white, so the limit follows the page's most common grey level."""
+    counts = image.histogram()
+    limit = max(range(256), key=counts.__getitem__) - FAINT
+    return image.point(lambda v: 1 if v < limit else 0)
+
+
 def segments(ink, shortest) -> list[tuple[int, int, int]]:
     """Straight runs of ink along the rows, as (position, start, end). Thick lines count once."""
     data, width, found = ink.tobytes(), ink.width, []
@@ -45,7 +54,7 @@ def segments(ink, shortest) -> list[tuple[int, int, int]]:
 
 def find_tables(image, dpi) -> tuple[list[Table], bool]:
     """(tables, True if there is also a ruled area that could not be read as a table)."""
-    ink = image.point(lambda v: 1 if v < DARK else 0)
+    ink = lines_ink(image)
     across = segments(ink, dpi)  # an inch or more
     down = segments(ink.transpose(Image.Transpose.TRANSPOSE), dpi // 5)  # taller than a letter
     tables, irregular = [], False
@@ -92,7 +101,7 @@ def find_tables(image, dpi) -> tuple[list[Table], bool]:
 def erase_borders(image, dpi):
     """The page without the lines of boxes and tables, or None if it has none. OCR can skip
     whole rows of a bordered table. Lone underlines stay: they often cross Hindi vowel signs."""
-    ink = image.point(lambda v: 1 if v < DARK else 0)
+    ink = lines_ink(image)
     across = segments(ink, dpi)
     down = segments(ink.transpose(Image.Transpose.TRANSPOSE), dpi // 2)
     crossed, upright = set(), []
