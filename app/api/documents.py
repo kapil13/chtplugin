@@ -15,7 +15,7 @@ from app.db import connect
 log = logging.getLogger("saarthiai")
 COLUMNS = ("id", "filename", "size_bytes", "status", "error", "warnings", "pages",
            "replaces_id", "created_at")
-PROGRESS = ("stage", "parts_done", "parts_total")
+PROGRESS = ("stage", "parts_done", "parts_total", "chunks_done", "chunks_total")
 
 
 def clean_filename(name: str) -> str:
@@ -113,7 +113,9 @@ def list_documents(request: Request):
             f"SELECT {', '.join('d.' + c for c in COLUMNS)}, "
             "min(j.kind) FILTER (WHERE j.status IN ('pending', 'running', 'failed')), "
             "count(j.id) FILTER (WHERE j.kind = 'extract' AND j.status = 'done'), "
-            "count(j.id) FILTER (WHERE j.kind = 'extract') "
+            "count(j.id) FILTER (WHERE j.kind = 'extract'), "
+            "(SELECT count(embedding) FROM chunks c WHERE c.document_id = d.id), "
+            "(SELECT count(*) FROM chunks c WHERE c.document_id = d.id) "
             "FROM documents d LEFT JOIN jobs j ON j.document_id = d.id "
             "GROUP BY d.id ORDER BY d.id DESC"
         ).fetchall()

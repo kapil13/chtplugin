@@ -28,6 +28,7 @@ class Settings:
     worker_concurrency: int
     tesseract_cmd: str
     ocr_languages: str
+    embed_batch_size: int
 
 
 def _origin(name: str, value: str) -> str:
@@ -73,4 +74,5 @@ def load_settings(env=os.environ) -> Settings:
         worker_concurrency=_number(env, "WORKER_CONCURRENCY", "1", minimum=0),
         tesseract_cmd=env.get("TESSERACT_CMD") or "tesseract",
         ocr_languages=env.get("OCR_LANGUAGES") or "hin+eng",
+        embed_batch_size=_number(env, "EMBED_BATCH_SIZE", "16"),
     )

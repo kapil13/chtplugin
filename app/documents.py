@@ -1,4 +1,4 @@
-"""Stored PDFs and the stages that process them: plan, extract (in page parts), assemble."""
+"""Stored PDFs and the stages that process them: plan, extract (in page parts), assemble, embed."""
 import json
 import logging
 import os
@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from app import extract, queue
 from app.chunk import chunks
 from app.config import Settings
+from app.embed import Failed, Unreachable, embed
 
 log = logging.getLogger("saarthiai")
 ROOT = Path(__file__).resolve().parent.parent
@@ -127,7 +128,34 @@ def assemble(conn, settings: Settings, job: queue.Job) -> None:
         conn.execute("UPDATE documents SET warnings = %s WHERE id = %s",
                      (result["warnings"], job.document_id))
         queue.done(conn, job)
-        old_file = ready(conn, job.document_id, replaces)
+        queue.add(conn, job.document_id, "embed")
+
+
+def embed_part(conn, settings: Settings, job: queue.Job) -> None:
+    """Embed one batch of chunks, then go back in the queue. Finished batches are never redone."""
+    batch = conn.execute(
+        "SELECT id, heading, content FROM chunks WHERE document_id = %s AND embedding IS NULL "
+        "ORDER BY position LIMIT %s", (job.document_id, settings.embed_batch_size),
+    ).fetchall()
+    texts = [" > ".join(heading) + "\n" + content if heading else content
+             for _, heading, content in batch]
+    vectors = embed(texts, settings.ollama_url, settings.embed_model,
+                    settings.extract_timeout) if batch else []
+    old_file = None
+    with queue.locked(conn, job) as (replaces,):
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                "UPDATE chunks SET embedding = %s::vector, embed_model = %s WHERE id = %s",
+                [(json.dumps(vector), settings.embed_model, row[0]) for row, vector in zip(batch, vectors)],
+            )
+        conn.execute("UPDATE documents SET error = NULL WHERE id = %s", (job.document_id,))
+        left = conn.execute("SELECT min(page) FROM chunks WHERE document_id = %s AND embedding IS NULL",
+                            (job.document_id,)).fetchone()[0]
+        if left is None:
+            queue.done(conn, job)
+            old_file = ready(conn, job.document_id, replaces)
+        else:
+            queue.again(conn, job, left - 1)
     if old_file:
         remove_file(settings, old_file)
 
@@ -141,7 +169,7 @@ def ready(conn, document_id: int, replaces: int | None) -> str | None:
     return old and old[0]
 
 
-STAGES = {"plan": plan, "extract": extract_part, "assemble": assemble}
+STAGES = {"plan": plan, "extract": extract_part, "assemble": assemble, "embed": embed_part}
 
 
 def lease_seconds(settings: Settings) -> int:
@@ -159,7 +187,13 @@ def run_one(conn, settings: Settings, worker: str = "worker") -> queue.Job | Non
             STAGES[job.kind](conn, settings, job)
         except queue.Lost:
             raise
-        except (extract.Rejected, Temporary) as exc:
+        except Unreachable as exc:
+            outcome = "waiting"
+            with queue.locked(conn, job):
+                queue.again(conn, job, job.first_page, wait_seconds=queue.RETRY_SECONDS)
+                conn.execute("UPDATE documents SET error = %s WHERE id = %s",
+                             (f"Waiting: {exc}", job.document_id))
+        except (extract.Rejected, Temporary, Failed) as exc:
             outcome = "failed"
             queue.failed(conn, job, str(exc), permanent=isinstance(exc, extract.Rejected))
         except Exception:

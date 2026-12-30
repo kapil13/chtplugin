@@ -17,6 +17,16 @@ API = "/api/v1/admin/documents"
 PDF = {"Content-Type": "application/pdf"}
 
 
+def fake_embed(texts, url, model, timeout):
+    """Stands in for Ollama. Says nothing about real speed or quality."""
+    return [[0.1] * 1024 for _ in texts]
+
+
+@pytest.fixture(autouse=True)
+def embedder(monkeypatch):
+    monkeypatch.setattr(documents, "embed", fake_embed)
+
+
 class Env:
     def __init__(self, url, tmp_path, **extra):
         self.tmp = tmp_path
@@ -75,7 +85,7 @@ def test_upload_process_preview_delete(env):
     document_id = response.json()["id"]
     assert env.listing()[0]["status"] == "pending"
     assert env.listing()[0]["filename"] == "Guide.pdf"
-    assert env.work() == ["plan", "extract", "assemble"] and env.work() == []
+    assert env.work() == ["plan", "extract", "assemble", "embed"] and env.work() == []
     listed = env.listing()[0]
     assert (listed["status"], listed["pages"], listed["error"]) == ("ready", 1, None)
     assert "file_path" not in listed
@@ -219,7 +229,7 @@ def test_large_file_is_processed_in_parts_with_progress(parts):
     row = parts.listing()[0]
     assert (row["status"], row["stage"], row["parts_done"], row["parts_total"], row["pages"]) == (
         "processing", "extract", 1, 3, 5)
-    assert parts.work() == ["extract", "extract", "assemble"]
+    assert parts.work() == ["extract", "extract", "assemble", "embed"]
     assert parts.listing()[0]["stage"] is None
     text = " ".join(contents(parts))
     assert [text.count(f"page number {n} ") for n in range(5)] == [1] * 5
@@ -249,7 +259,7 @@ def test_a_small_file_does_not_wait_for_a_large_one(parts):
     small = parts.upload(many_pages(parts, 1, "small")).json()["id"]
     finished = []
     while job := parts.step():
-        if job.kind == "assemble":
+        if job.kind == "embed":
             finished.append(job.document_id)
     assert finished == [small, large]
 
@@ -311,8 +321,52 @@ def test_chunks_are_saved_once_with_their_pages(parts):
     parts.upload(many_pages(parts, 3))
     parts.work()
     rows = parts.sql("SELECT position, page, page_end, content, embedding FROM chunks ORDER BY position")
-    assert [r[:3] for r in rows] == [(0, 1, 3)] and rows[0][4] is None
+    assert [r[:3] for r in rows] == [(0, 1, 3)] and rows[0][4] is not None
     assert rows[0][3].count("page number 1 ") == 1
+
+
+def test_waits_for_the_embedding_service_without_failing(env, monkeypatch):
+    def down(*args):
+        raise documents.Unreachable("The embedding service (Ollama) cannot be reached.")
+
+    monkeypatch.setattr(documents, "embed", down)
+    env.upload(env.pdf("one"))
+    env.work()
+    for _ in range(5):  # more than the retry limit
+        due(env)
+        assert env.work() == ["embed"]
+    row = env.listing()[0]
+    assert row["status"] == "processing" and row["error"].startswith("Waiting:")
+    assert (row["stage"], row["chunks_done"], row["chunks_total"]) == ("embed", 0, 1)
+    monkeypatch.setattr(documents, "embed", fake_embed)
+    due(env)
+    env.work()
+    assert (env.listing()[0]["status"], env.listing()[0]["error"]) == ("ready", None)
+
+
+def test_finished_batches_are_not_embedded_again(database_url, tmp_path, monkeypatch):
+    env = Env(database_url, tmp_path, EMBED_BATCH_SIZE="1")
+    env.upload(env.pdf("one"))
+    env.work()
+    env.sql("INSERT INTO chunks (document_id, page, position, kind, content) "
+            "SELECT document_id, 1, 1, 'text', 'two' FROM chunks")
+    env.sql("UPDATE chunks SET embedding = NULL")
+    env.sql("UPDATE documents SET status = 'processing'")
+    env.sql("UPDATE jobs SET status = 'pending', attempts = 0 WHERE kind = 'embed'")
+    sent, broken = [], [False, True, False]
+
+    def flaky(texts, *args):
+        if broken.pop(0):
+            raise documents.Failed("The embedding service could not process this document.")
+        sent.extend(texts)
+        return fake_embed(texts, *args)
+
+    monkeypatch.setattr(documents, "embed", flaky)
+    env.work()
+    due(env)
+    env.work()
+    assert sent == ["one", "two"]
+    assert env.listing()[0]["status"] == "ready"
 
 
 def test_failure_while_saving_leaves_no_partial_blocks(env, monkeypatch):
