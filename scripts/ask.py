@@ -6,7 +6,7 @@ import sys
 
 from dotenv import load_dotenv
 
-from app.answer import answer
+from app.answer import answer, place
 from app.config import load_settings
 from app.db import connect
 
@@ -22,8 +22,7 @@ def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Windows console
     print(result["answer"])
     for s in result["sources"]:
-        pages = f"page {s['page']}" if s["page"] == s["page_end"] else f"pages {s['page']}-{s['page_end']}"
-        print(f"  [{s['number']}] {s['document']}, {pages}")
+        print(f"  [{s['number']}] {place(s)}")
 
 
 if __name__ == "__main__":

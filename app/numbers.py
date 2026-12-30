@@ -52,7 +52,7 @@ _AFTER_ROMANISED = {"", "rupaye", "rupaya", "rupay", "rupees", "rupee", "rs", "h
                     "ka", "ki", "ke", "per", "tak", "se"}
 
 TOKEN = re.compile(r"\d+(?:[.,:]\d+)*|[A-Za-z]+|[\u0900-\u0963\u0971-\u097f]+")
-CITATION = re.compile(r"\[\s*\d+(?:\s*,\s*\d+)*\s*\]")
+CITATION = re.compile(r"\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
 
 
 def key(word: str) -> str:

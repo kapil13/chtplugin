@@ -73,7 +73,7 @@ def test_uses_meaning_search_only(conn, model):  # noqa: F811
     ("NOT_FOUND", "The fine is 5 rupees [1]."),
 ])
 def test_asks_once_more_when_the_language_is_wrong(conn, model, second, shown):  # noqa: F811
-    add(conn, "text", vec(1))
+    add(conn, "The fine is 5 rupees.", vec(1))
     model["replies"] = ["The fine is 5 rupees [1].", second]
     result = answer.answer(conn, "fine kitna hai?", SETTINGS)
     assert (result["answer"], result["asked_again"], len(model["calls"])) == (shown, True, 2)
@@ -90,3 +90,32 @@ def test_second_check_refuses_anything_but_yes(conn, model, verdict):  # noqa: F
     assert result["answer"] == answer.NOT_FOUND["English"]
     assert "late book" in model["checked"] and "Uncited" not in model["checked"]
     assert "It is 5 rupees" not in model["checked"]
+
+
+FEE = "वार्षिक फीस बत्तीस हजार रुपये है।"
+
+
+def test_copied_words_are_shown_as_digits(conn, model):  # noqa: F811
+    add(conn, FEE, vec(1))
+    model["reply"] = "Hostel ki fees बत्तीस हजार rupaye hai [1]."
+    result = answer.answer(conn, "fees kitni hai?", SETTINGS)
+    assert result["answer"] == "Hostel ki fees 32,000 rupaye hai [1]."
+    assert (result["asked_again"], result["recopied"], len(model["calls"])) == (False, False, 1)
+    assert "Copy amounts" in answer.RULES
+
+
+def test_a_number_not_copied_is_asked_again(conn, model):  # noqa: F811
+    add(conn, FEE, vec(1))
+    model["replies"] = ["Fees battar hazaar hai [1].", "Fees बत्तीस हजार hai [1]."]
+    result = answer.answer(conn, "fees kitni hai?", SETTINGS)
+    assert (result["answer"], result["recopied"], result["copy_failed"]) == ("Fees 32,000 hai [1].", True, False)
+    assert "like this: hazaar." in model["calls"][1][1]
+
+
+@pytest.mark.parametrize("second", ["Fees 72,000 hai [1].", "NOT_FOUND", "Fees बत्तीस हजार hai."])
+def test_no_number_is_shown_when_it_cannot_be_copied(conn, model, second):  # noqa: F811
+    add(conn, FEE, vec(1))
+    model["replies"] = ["Fees battar hazaar hai [1].", second]
+    result = answer.answer(conn, "fees kitni hai?", SETTINGS)
+    assert result["copy_failed"] and result["found"]
+    assert result["answer"] == f"{answer.COPY_FAILED['Hinglish']} 0.pdf, pages 2-3"
