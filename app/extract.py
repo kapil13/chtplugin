@@ -1,0 +1,279 @@
+"""PDF to structured text blocks. Runs in its own process, because a bad PDF may hang or crash:
+
+    python -m app.extract FILE MAX_PAGES      (prints JSON)
+
+Text comes from pdfium. pdfplumber garbles Hindi, so it is only used to find table borders.
+"""
+import ctypes
+import json
+import re
+import sys
+import unicodedata
+from collections import Counter
+from statistics import median
+
+import pdfplumber
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
+
+LEGACY_HINDI_FONTS = re.compile(r"kruti|devlys|chanakya|walkman|shusha|shivaji", re.I)
+# Kept: U+200C and U+200D, which Hindi spelling needs.
+INVISIBLE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\ufffe\uffff]")
+DEVANAGARI_WORD = re.compile(r"\S*[\u0900-\u097f]\S*")
+# A symbol in the middle of a Hindi word, or a word starting with a vowel sign.
+GARBLED = re.compile(r"[\u0900-\u097f][%*(;<=>@\[\\^~\t\x00-\x1f\ufffd\d][\u0900-\u097f]|^[\u093a-\u094f]")
+SUSPICIOUS = re.compile(
+    r"(ignore|disregard|forget)\b.{0,30}\b(previous|above|earlier|prior|all)\b.{0,20}\b(instructions?|rules|prompt)"
+    r"|system prompt|you are now\b|do not (tell|inform) the user|<\|?(system|im_start)"
+    r"|(पिछले|ऊपर के|सभी)\s.{0,30}(निर्देश|नियम).{0,30}(अनदेखा|भूल|नज़रअंदाज़)",
+    re.I,
+)
+
+
+class Rejected(Exception):
+    """The file cannot be used. The message is shown to the admin."""
+
+
+def clean(text: str) -> str:
+    # Characters outside the basic plane arrive as two halves. Join them, or saving fails.
+    text = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return " ".join(INVISIBLE.sub("", unicodedata.normalize("NFC", text)).split())
+
+
+def visible(image, box, height) -> bool:
+    """False if nothing is drawn where the word is: white, transparent or off the page."""
+    left, bottom, right, top = box
+    area = (int(left), int(height - top), int(right) + 1, int(height - bottom) + 1)
+    if area[0] >= image.width or area[1] >= image.height or area[2] <= 0 or area[3] <= 0:
+        return False
+    low, high = image.crop(area).getextrema()
+    return high - low > 12
+
+
+def read_lines(page, textpage):
+    """Visible lines in reading order, and whether any hidden text was dropped."""
+    count = textpage.count_chars()
+    if not count:
+        return [], False
+    text = "".join(chr(raw.FPDFText_GetUnicode(textpage, i)) for i in range(count))
+    width, height = page.get_size()
+    image = page.render(scale=1, grayscale=True).to_pil().convert("L")
+    lines, hidden, words = [], False, []
+
+    def end_line():
+        if words:
+            lines.append({
+                "text": clean(" ".join(w[0] for w in words)),
+                "size": median(w[2] for w in words),
+                "bold": all(w[3] for w in words),
+                "top": height - max(w[1][3] for w in words),
+                "bottom": height - min(w[1][1] for w in words),
+                "x": sum(w[1][0] + w[1][2] for w in words) / (2 * len(words)),
+                "font": words[0][4],
+            })
+            words.clear()
+
+    for match in re.finditer(r"[^\s]+|\n", text):
+        if match.group() == "\n":
+            end_line()
+            continue
+        boxes = []
+        for i in range(*match.span()):
+            box = textpage.get_charbox(i)
+            if box[2] > box[0] and box[3] > box[1]:
+                boxes.append(box)
+        if not boxes:
+            continue
+        box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
+               max(b[2] for b in boxes), max(b[3] for b in boxes))
+        first = match.start()
+        matrix = raw.FS_MATRIX()
+        raw.FPDFText_GetMatrix(textpage, first, matrix)
+        size = raw.FPDFText_GetFontSize(textpage, first) * ((matrix.b ** 2 + matrix.d ** 2) ** 0.5)
+        if size < 2 or not visible(image, box, height):
+            hidden = True
+            continue
+        name = ctypes.create_string_buffer(128)
+        flags = ctypes.c_int()
+        raw.FPDFText_GetFontInfo(textpage, first, name, 128, flags)
+        font = name.value.decode("utf-8", "replace")
+        bold = raw.FPDFText_GetFontWeight(textpage, first) >= 600 or "bold" in font.lower()
+        words.append((match.group(), box, size, bold, font))
+    end_line()
+    return [line for line in lines if line["text"]], hidden
+
+
+def read_tables(plumber_page, textpage):
+    """[(bbox from the top, rows)] for bordered tables."""
+    if plumber_page.rotation:
+        return []
+    height, found = plumber_page.height, []
+    for table in plumber_page.find_tables():
+        rows = []
+        for row in table.rows:
+            rows.append([
+                clean(textpage.get_text_bounded(c[0], height - c[3], c[2], height - c[1])) if c else ""
+                for c in row.cells
+            ])
+        if len(rows) >= 2 and len(rows[0]) >= 2:
+            found.append((table.bbox, rows))
+    return found
+
+
+def table_text(header, rows) -> str:
+    """Every row carries its column names, so a row still makes sense on its own."""
+    return "\n".join(
+        " | ".join(f"{h}: {v}" if h else v for h, v in zip(header, row) if v) for row in rows if any(row)
+    )
+
+
+def repeated_margins(pages) -> set[str]:
+    """Page headers and footers: the same text near the edge on most pages."""
+    if len(pages) < 3:
+        return set()
+    seen = Counter()
+    for page in pages:
+        seen.update({re.sub(r"\d+", "#", l["text"]) for l in page["lines"] if page["in_margin"](l)})
+    return {text for text, n in seen.items() if n > len(pages) / 2}
+
+
+def read_pages(path, max_pages):
+    try:
+        document = pdfium.PdfDocument(path)
+    except pdfium.PdfiumError as exc:
+        locked = "password" in str(exc).lower()
+        raise Rejected("The PDF is password protected." if locked else "The file is damaged or not a PDF.") from None
+    if len(document) > max_pages:
+        raise Rejected(f"The PDF has {len(document)} pages. The limit is {max_pages}.")
+    pages, hidden, rotated = [], False, False
+    with pdfplumber.open(path) as plumber:
+        for index in range(len(document)):
+            page = document[index]
+            textpage = page.get_textpage()
+            lines, dropped = read_lines(page, textpage)
+            plumber_page = plumber.pages[index]
+            height = page.get_size()[1]
+            pages.append({
+                "lines": lines,
+                "tables": read_tables(plumber_page, textpage),
+                "in_margin": lambda l, h=height: l["bottom"] < h * 0.08 or l["top"] > h * 0.92,
+            })
+            hidden |= dropped
+            rotated |= bool(plumber_page.rotation)
+            plumber_page.close()
+    return pages, hidden, rotated
+
+
+def build_blocks(pages):
+    margins = repeated_margins(pages)
+    sizes = Counter()
+    for page in pages:
+        for line in page["lines"]:
+            sizes[round(line["size"])] += len(line["text"])
+    body = sizes.most_common(1)[0][0] if sizes else 0
+
+    blocks, headings, previous_table = [], [], None  # headings: [(rank, text)]
+    for number, page in enumerate(pages, 1):
+        items = [("table", bbox[1], rows) for bbox, rows in page["tables"]]
+        for line in page["lines"]:
+            if page["in_margin"](line) and re.sub(r"\d+", "#", line["text"]) in margins:
+                continue
+            if any(x0 <= line["x"] <= x1 and top - 2 <= (line["top"] + line["bottom"]) / 2 <= bottom + 2
+                   for (x0, top, x1, bottom), _ in page["tables"]):
+                continue
+            items.append(("line", line["top"], line))
+        # Keep pdfium's reading order (it follows columns); only slot the tables in by height.
+        ordered = [i for i in items if i[0] == "line"]
+        for table in sorted((i for i in items if i[0] == "table"), key=lambda i: i[1]):
+            at = next((n for n, i in enumerate(ordered) if i[1] > table[1]), len(ordered))
+            ordered.insert(at, table)
+
+        paragraph, last = [], None
+
+        def flush():
+            if paragraph:
+                blocks.append({"page": number, "kind": "text", "heading": [h for _, h in headings],
+                               "content": " ".join(paragraph)})
+                paragraph.clear()
+
+        for position, (kind, _, value) in enumerate(ordered):
+            if kind == "table":
+                flush()
+                header, rows = value[0], value[1:]
+                # A table at the top of a page continues the one that ended the page before.
+                if position == 0 and previous_table and len(previous_table) == len(value[0]):
+                    header = previous_table
+                    rows = value[1:] if value[0] == previous_table else value
+                content = table_text(header, rows)
+                if content:
+                    blocks.append({"page": number, "kind": "table", "heading": [h for _, h in headings],
+                                   "content": content})
+                previous_table, last = header, None
+                continue
+            previous_table = None
+            line = value
+            bigger = line["size"] >= body * 1.15
+            bold_title = line["bold"] and len(line["text"]) < 80 and not line["text"].endswith((".", "।", ","))
+            if (bigger and len(line["text"]) < 150) or bold_title:
+                flush()
+                rank = line["size"] + (0.1 if line["bold"] else 0)
+                while headings and headings[-1][0] <= rank:
+                    headings.pop()
+                headings.append((rank, line["text"]))
+                last = None
+                continue
+            if last and not -line["size"] <= line["top"] - last["bottom"] <= line["size"]:
+                flush()
+            paragraph.append(line["text"])
+            last = line
+        flush()
+    if not blocks and headings:  # a document made only of large text
+        blocks = [{"page": 1, "kind": "text", "heading": [], "content": " ".join(h for _, h in headings)}]
+    return blocks
+
+
+def extract(path: str, max_pages: int) -> dict:
+    pages, hidden, rotated = read_pages(path, max_pages)
+    fonts = {line["font"] for page in pages for line in page["lines"]}
+    if any(LEGACY_HINDI_FONTS.search(f) for f in fonts):
+        raise Rejected("The PDF uses an old Hindi font (such as Kruti Dev). Save it again with a Unicode font.")
+    blocks = build_blocks(pages)
+    if not blocks:
+        raise Rejected("No text was found. Scanned PDFs are not supported yet.")
+    everything = "\n".join(" ".join([*b["heading"], b["content"]]) for b in blocks)
+
+    warnings = []
+    words = DEVANAGARI_WORD.findall(everything)
+    broken = sum(1 for w in words if GARBLED.search(w)) / len(words) if words else 0
+    if broken > 0.2:
+        raise Rejected("The Hindi text in this PDF cannot be read correctly. Export it again from the original file.")
+    if broken > 0.01:
+        warnings.append("Some Hindi words may be wrong. Check the text preview.")
+    empty = [n for n, page in enumerate(pages, 1) if not page["lines"] and not page["tables"]]
+    if empty:
+        warnings.append(f"No text on {len(empty)} page(s), starting at page {empty[0]}. They may be scanned.")
+    if hidden:
+        warnings.append("Hidden or invisible text was removed.")
+    if rotated:
+        warnings.append("Tables on rotated pages are read as plain text.")
+    suspicious = sorted({b["page"] for b in blocks if SUSPICIOUS.search(b["content"])})
+    if suspicious:
+        warnings.append(f"Text that looks like instructions to an AI is on page(s) {', '.join(map(str, suspicious))}.")
+    return {"pages": len(pages), "blocks": blocks, "warnings": warnings}
+
+
+def main(argv) -> None:
+    try:  # Linux only: stop a hostile file from using all memory
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 ** 3,) * 2)
+    except (ImportError, ValueError, OSError):
+        pass
+    try:
+        result = extract(argv[0], int(argv[1]))
+    except Rejected as exc:
+        result = {"rejected": str(exc)}
+    sys.stdout.buffer.write(json.dumps(result).encode())
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
