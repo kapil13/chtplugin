@@ -81,9 +81,7 @@ def test_upload_process_preview_delete(env):
     assert "file_path" not in listed
     assert "library opens" in env.client.get(f"{API}/{document_id}/text").json()[0]["content"]
 
-    vector = "[" + ",".join(["0.1"] * 1024) + "]"
-    env.sql(f"INSERT INTO chunks (document_id, page, position, kind, content, embedding) "
-            f"VALUES ({document_id}, 1, 0, 'text', 'x', '{vector}')")
+    assert env.sql("SELECT count(*) FROM chunks") == [(1,)]
     assert env.client.delete(f"{API}/{document_id}").status_code == 200
     assert env.sql("SELECT (SELECT count(*) FROM blocks), (SELECT count(*) FROM chunks)") == [(0, 0)]
     assert env.files() == []
@@ -307,6 +305,14 @@ def test_a_failed_document_cannot_be_changed_by_other_workers(parts):
     row = parts.listing()[0]
     assert (row["status"], row["error"]) == ("failed", "The file is damaged.")
     assert parts.step() is None
+
+
+def test_chunks_are_saved_once_with_their_pages(parts):
+    parts.upload(many_pages(parts, 3))
+    parts.work()
+    rows = parts.sql("SELECT position, page, page_end, content, embedding FROM chunks ORDER BY position")
+    assert [r[:3] for r in rows] == [(0, 1, 3)] and rows[0][4] is None
+    assert rows[0][3].count("page number 1 ") == 1
 
 
 def test_failure_while_saving_leaves_no_partial_blocks(env, monkeypatch):

@@ -10,6 +10,7 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from app import extract, queue
+from app.chunk import chunks
 from app.config import Settings
 
 log = logging.getLogger("saarthiai")
@@ -113,6 +114,14 @@ def assemble(conn, settings: Settings, job: queue.Job) -> None:
                 "VALUES (%s, %s, %s, %s, %s, %s)",
                 [(job.document_id, n, b["page"], b["kind"], b["heading"], b["content"])
                  for n, b in enumerate(result["blocks"])],
+            )
+        conn.execute("DELETE FROM chunks WHERE document_id = %s", (job.document_id,))
+        with conn.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO chunks (document_id, page, page_end, position, kind, heading, content) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [(job.document_id, c["page"], c["page_end"], n, c["kind"], c["heading"], c["content"])
+                 for n, c in enumerate(chunks(result["blocks"]))],
             )
         conn.execute("DELETE FROM pages WHERE document_id = %s", (job.document_id,))
         conn.execute("UPDATE documents SET warnings = %s WHERE id = %s",
