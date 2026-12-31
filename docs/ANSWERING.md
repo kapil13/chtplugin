@@ -18,6 +18,8 @@ python -m scripts.ask "Library book late ho jaye to kitna fine hai?"
 7. Every amount and date must have the same value as one in the cited chunk (`app/numbers.py`): 8 matches आठ, but 72,000 does not match बत्तीस हजार. If not, the model is asked once more; if it still fails, no number is shown, only the file and page.
 8. Number words that pass are then turned into digits 0-9 in code, as are Hindi digits and spoken times (half past one to 1:30) (बत्तीस हजार to 32,000, साढ़े नौ बजे to 9:30). When that is not certain, the words stay.
 
+9. A Hinglish question that ends in "not found" is rewritten in Devanagari by the model and tried once more (steps 2 to 5). The reply stays in Hinglish.
+
 A prompt that does not fit `NUM_CTX` is an error; nothing is cut off silently. Five chunks of 1,600 Hindi characters are about 2,100 tokens.
 
 Documents uploaded before the passage search need this once: `python -m scripts.add_passages`.
@@ -113,6 +115,10 @@ The first copy rule compared spelling and held back right answers. Comparing val
 - "Naya library card" fees: the lost-card price is now given for a new card.
 - The locker deposit fails because the text read from that PDF joins two words (राशिचार).
 - On the old questions alone, the new check wording refused 1 of 64 right answers (old wording 7) and let through 1 of 9 wrong ones (old 1).
+
+### Second try in Hindi script
+
+All 53 Hinglish questions again. One more became right (kachra gaadi); "not found" stayed at 17 of 18; no answer that was found before changed. "samudayik bhawan ka kiraya" is now answered. A question the documents cannot answer takes roughly 10 to 20 s longer, because it is searched twice. "Community hall" is still not found: the model wrote it as कम्युनिटी हॉल, not सामुदायिक भवन.
 
 **Upload is slower.** Each 16 chunks now take about 15.5 s to embed instead of about 6 s. 100 pages: 55 s before, 138 s after. 500 and 1,000 pages were not measured after (the laptop went into standby); from the same rate expect about 11 and 23 minutes, against 4.6 and 9.3 before.
 
