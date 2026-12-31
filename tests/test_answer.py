@@ -133,3 +133,19 @@ def test_a_fact_in_a_far_chunk_is_found_by_its_sentence(conn, model):  # noqa: F
     model["reply"] = "The deposit is 500 rupees [6]."
     result = answer.answer(conn, "What is the deposit?", SETTINGS)
     assert result["found"] and result["sources"][0]["content"] == "The deposit is 500 rupees."
+
+
+@pytest.mark.parametrize("question, replies, found, calls", [
+    # not found as typed: tried again in Hindi script, answer still asked for in Hinglish
+    ("bhawan ka kiraya kitna hai?", ["NOT_FOUND", "भवन का किराया कितना है?", "Kiraya 500 rupaye hai [1]."], True, 3),
+    ("bhawan ka kiraya kitna hai?", ["NOT_FOUND", "भवन का किराया कितना है?", "NOT_FOUND"], False, 3),
+    ("bhawan ka kiraya kitna hai?", ["NOT_FOUND", "sorry"], False, 2),  # not Hindi script: give up
+    ("What is the rent?", ["NOT_FOUND"], False, 1),  # English is not retried
+])
+def test_typed_hindi_gets_a_second_try_in_hindi_script(conn, model, question, replies, found, calls):  # noqa: F811
+    add(conn, "भवन का किराया 500 रुपये है।", vec(1))
+    model["replies"] = replies
+    result = answer.answer(conn, question, SETTINGS)
+    assert (result["found"], len(model["calls"])) == (found, calls)
+    if calls == 3:
+        assert "Question: भवन का किराया कितना है?" in model["calls"][2][1] and "Hinglish" in model["calls"][2][1]
