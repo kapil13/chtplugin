@@ -76,6 +76,29 @@ WHOLES = {key(w): n for w, n in _WHOLE_WORDS.items()}
 MONTHS = {key(w): n % 12 + 1 for n, w in enumerate(_MONTHS.split())}
 NUMBER_KEYS = {*VALUES, *MULTIPLIERS, *FRACTIONS, *WHOLES, "million", "billion"}
 TIME_WORDS = {key("बजे"), "baje"}
+# A lone "दो" or "one" is a number when one of these follows ("kar do" and "which one" are not).
+_UNITS = {key(w) for w in """बजे दिन महीने महीना साल वर्ष घंटे घंटा हफ्ते सप्ताह रुपये रुपए baje din mahine mahina
+saal ghante ghanta hafte rupaye rupay rupees rupee day days week weeks month months year years hour hours
+minute minutes""".split()}
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_HOUR = r"(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+_CLOCK = re.compile(rf"\b(?:(half past|quarter past|quarter to)\s+{_HOUR}|{_HOUR}[ -](fifteen|thirty|forty[ -]five))\b",
+                    re.IGNORECASE)
+
+
+def spoken_clock(text: str) -> str:
+    """English times said in words ("half past one", "eight thirty") as 1:30 and 8:30."""
+    def clock(match):
+        phrase, after, before, minute = match.groups()
+        hour = VALUES[(after or before).lower()]
+        if minute:
+            return f"{hour}:{ {'fifteen': 15, 'thirty': 30}.get(minute.lower(), 45)}"
+        phrase = phrase.lower()
+        if phrase == "quarter to":
+            return f"{(hour - 2) % 12 + 1}:45"
+        return f"{hour}:{30 if phrase == 'half past' else 15}"
+
+    return _CLOCK.sub(clock, text)
 
 
 def _is_number(word: str) -> bool:
@@ -188,7 +211,8 @@ def _indian(number: int) -> str:
 
 def _digits(run: dict, time: bool) -> str | None:
     words = [w for w in run["words"] if w not in MONTHS]
-    if not words or all(w[0].isdigit() for w in words) or not _checkable(words):
+    counted = len(words) == 1 and words[0] in _AMBIGUOUS and run["after"] in _UNITS
+    if not words or all(w[0].isdigit() for w in words) or not (_checkable(words) or counted):
         return None
     months = len(run["words"]) - len(words)
     if months and (months > 1 or not MONTHS.keys() & {run["words"][0], run["words"][-1]}):
@@ -219,7 +243,9 @@ def _digits(run: dict, time: bool) -> str | None:
 
 
 def to_digits(reply: str, sources: list[str]) -> str:
-    """The reply with its number words as digits, wherever that is certain."""
+    """The reply with its numbers in the digits 0-9, wherever the value is certain."""
+    reply = spoken_clock(reply).translate(_DEVANAGARI_DIGITS)
+    sources = [spoken_clock(text) for text in sources]
     # Whether साढ़े नौ is a time is read from the documents: the reply may have dropped "बजे".
     timed = {}
     for text in sources:
@@ -264,6 +290,7 @@ def not_copied(reply: str, sources: list[str]) -> list[str]:
 
     A whole run must match: "सात हजार" is not "सात हजार पाँच सौ".
     """
-    known = set().union(*(_meanings(r) for text in sources for r in runs(text)))
+    known = set().union(*(_meanings(r) for text in sources for r in runs(spoken_clock(text))))
+    reply = spoken_clock(reply)
     return [reply[r["start"]:r["end"]] for r in runs(reply)
             if _checkable(r["words"]) and not _meanings(r) & known]

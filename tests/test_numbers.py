@@ -115,3 +115,29 @@ def test_same_value(reply):
 ])
 def test_different_value(reply, wrong):
     assert not_copied(reply, SOURCE) == wrong
+
+
+@pytest.mark.parametrize("reply, shown", [
+    ("शुल्क १८०० रुपये, अंतिम तिथि ३१ मार्च [1]", "शुल्क 1800 रुपये, अंतिम तिथि 31 मार्च [1]"),
+    ("Registration closes at half past one.", "Registration closes at 1:30."),
+    ("It opens at quarter to nine.", "It opens at 8:45."),
+    ("Starts at eight thirty in the morning.", "Starts at 8:30 in the morning."),
+    ("Leave is one month.", "Leave is 1 month."),
+    ("आवेदन दो दिन में करें", "आवेदन 2 दिन में करें"),
+    ("das din lagenge", "10 din lagenge"),
+    ("Fee one hundred and eighty rupees.", "Fee 180 rupees."),
+    ("form bhar do", "form bhar do"),
+    ("Which one is it?", "Which one is it?"),
+])
+def test_digits_in_every_reply(reply, shown):
+    assert to_digits(reply, [reply]) == shown
+
+
+@pytest.mark.parametrize("source, reply, wrong", [
+    ("closes at half past one", "closes at 1:30", []),
+    ("opens at nine thirty", "opens at 9:30", []),
+    ("closes at half past one", "closes at 2:30", ["2:30"]),
+    ("शुल्क १८०० रुपये", "fee 1800", []),
+])
+def test_spoken_times_and_hindi_digits_keep_their_value(source, reply, wrong):
+    assert not_copied(reply, [source]) == wrong
