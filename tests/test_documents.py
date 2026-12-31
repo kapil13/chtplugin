@@ -5,6 +5,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from scripts import add_passages
 from app import documents, extract, queue
 from app.config import load_settings
 from app.db import connect, migrate
@@ -475,3 +476,18 @@ def test_background_worker_processes_uploads(env):
         while env.listing()[0]["status"] != "ready" and time.time() < deadline:
             time.sleep(0.2)
     assert env.listing()[0]["status"] == "ready"
+
+
+def test_passages_are_stored_once_and_can_be_added_later(env):
+    env.upload(env.pdf("The fee is 5 rupees. The gate shuts at nine."))
+    env.work()
+    query = "SELECT position, content FROM passages ORDER BY position"
+    expected = [(0, "The fee is 5 rupees."), (1, "The gate shuts at nine.")]
+    assert env.sql(query) == expected
+    env.sql("DELETE FROM passages")  # as for a document uploaded before passages
+    with env.conn() as conn:
+        assert add_passages.add(conn, env.settings) == 1
+        assert add_passages.add(conn, env.settings) == 0
+    assert env.sql(query) == expected
+    env.client.delete(f"{API}/{env.listing()[0]['id']}")
+    assert env.sql(query) == []

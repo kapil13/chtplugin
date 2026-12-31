@@ -29,6 +29,7 @@ RULES = (
     "Otherwise answer briefly and end with the numbers of the sources you used, like [2]."
 )
 TOP_CHUNKS = 5
+EXTRA_PASSAGES = 3
 REWRITE_RULES = (
     "You translate a reply. Say exactly the same thing in the language asked for. Keep every number, date, "
     "name and source number like [2] unchanged. Add nothing and leave nothing out. "
@@ -77,6 +78,8 @@ def answer(conn, question: str, settings) -> dict:
     # Meaning search only: adding keyword results pushed a right chunk out of the top 5 in testing.
     best = search.vector_ids(conn, vector, settings.embed_model, TOP_CHUNKS)
     rows = search.chunk_rows(conn, [i for i, _ in best])
+    # A fact among many others in a chunk is found by its own sentence.
+    rows += search.passage_rows(conn, vector, settings.embed_model, [i for i, _ in best], EXTRA_PASSAGES)
     def ask(system, user):
         return chat(system, user, settings.ollama_url, settings.chat_model, settings.num_ctx,
                     settings.extract_timeout)

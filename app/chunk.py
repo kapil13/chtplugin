@@ -20,6 +20,14 @@ def pieces(text: str, size: int) -> list[str]:
     return result
 
 
+PASSAGE_CHARS = 400
+
+
+def passages(content: str) -> list[str]:
+    """The sentences and table rows of a chunk."""
+    return [piece for line in content.split("\n") for piece in pieces(line, PASSAGE_CHARS) if piece.strip()]
+
+
 def pack(parts, size, separator, overlap):
     """Join (page, text) parts into (first page, last page, content) of at most `size` characters."""
     group, length, fresh = [], 0, False

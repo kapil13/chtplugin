@@ -10,7 +10,7 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from app import extract, queue
-from app.chunk import chunks
+from app.chunk import chunks, passages
 from app.config import Settings
 from app.embed import Failed, Unreachable, embed
 
@@ -131,16 +131,42 @@ def assemble(conn, settings: Settings, job: queue.Job) -> None:
         queue.add(conn, job.document_id, "embed")
 
 
+def with_heading(heading: list[str], text: str) -> str:
+    return " > ".join(heading) + "\n" + text if heading else text
+
+
+def embed_passages(batch: list[tuple], settings: Settings, known: dict) -> list[tuple]:
+    """Rows for the passages table, from (chunk id, heading, content) rows.
+
+    `known` maps texts already embedded to their vectors: a one-sentence chunk costs nothing more.
+    """
+    parts = [(chunk, n, text, with_heading(heading, text))
+             for chunk, heading, content in batch for n, text in enumerate(passages(content))]
+    new = list(dict.fromkeys(full for *_, full in parts if full not in known))
+    size, vectors = settings.embed_batch_size, dict(known)
+    for first in range(0, len(new), size):
+        group = new[first:first + size]
+        vectors.update(zip(group, embed(group, settings.ollama_url, settings.embed_model,
+                                        settings.extract_timeout)))
+    return [(chunk, n, text, json.dumps(vectors[full]), settings.embed_model) for chunk, n, text, full in parts]
+
+
+def save_passages(cursor, rows: list[tuple]) -> None:
+    cursor.executemany(
+        "INSERT INTO passages (chunk_id, position, content, embedding, embed_model) "
+        "VALUES (%s, %s, %s, %s::vector, %s) ON CONFLICT (chunk_id, position) DO NOTHING", rows)
+
+
 def embed_part(conn, settings: Settings, job: queue.Job) -> None:
     """Embed one batch of chunks, then go back in the queue. Finished batches are never redone."""
     batch = conn.execute(
         "SELECT id, heading, content FROM chunks WHERE document_id = %s AND embedding IS NULL "
         "ORDER BY position LIMIT %s", (job.document_id, settings.embed_batch_size),
     ).fetchall()
-    texts = [" > ".join(heading) + "\n" + content if heading else content
-             for _, heading, content in batch]
+    texts = [with_heading(heading, content) for _, heading, content in batch]
     vectors = embed(texts, settings.ollama_url, settings.embed_model,
                     settings.extract_timeout) if batch else []
+    parts = embed_passages(batch, settings, dict(zip(texts, vectors)))
     old_file = None
     with queue.locked(conn, job) as (replaces,):
         with conn.cursor() as cursor:
@@ -148,6 +174,7 @@ def embed_part(conn, settings: Settings, job: queue.Job) -> None:
                 "UPDATE chunks SET embedding = %s::vector, embed_model = %s WHERE id = %s",
                 [(json.dumps(vector), settings.embed_model, row[0]) for row, vector in zip(batch, vectors)],
             )
+            save_passages(cursor, parts)  # with its chunk, so a retry neither loses nor repeats any
         conn.execute("UPDATE documents SET error = NULL WHERE id = %s", (job.document_id,))
         left = conn.execute("SELECT min(page) FROM chunks WHERE document_id = %s AND embedding IS NULL",
                             (job.document_id,)).fetchone()[0]
