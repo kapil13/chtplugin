@@ -9,16 +9,18 @@ python -m scripts.ask "Library book late ho jaye to kitna fine hai?"
 ## How it works
 
 1. The code detects English, Hindi (Devanagari) or Hinglish.
-2. Meaning search returns the best 5 chunks ([RETRIEVAL.md](RETRIEVAL.md)). Keyword search is not used: in testing it pushed a right chunk out of the top 5.
+2. Meaning search returns the best 5 chunks ([RETRIEVAL.md](RETRIEVAL.md)), plus up to 3 single sentences or table rows (with the line after each) from other chunks, so one fact among many is still found. Keyword search is not used.
 3. The chat model (`CHAT_MODEL`, temperature 0) is told to answer only from those numbered chunks, in that language, or reply `NOT_FOUND`.
 4. File names and pages come from the database, by source number. A reply with no valid source number is shown as "not found".
-5. A second request gives the model only the question and the cited chunks, and asks whether they answer exactly that. Anything but YES is shown as "not found".
-6. If the answer is in the wrong language, the model is asked once more. The new wording is used only if the language is right and the sources are the same.
+5. A second request gives the model only the question and the cited chunks, and asks what was asked, what the text states, and whether they are the same. Anything but a YES verdict is shown as "not found".
+6. If the answer is in the wrong language, the model is asked to translate it. The translation is used only if the language is right and every number and source number is unchanged.
 
 7. Every amount and date must have the same value as one in the cited chunk (`app/numbers.py`): 8 matches आठ, but 72,000 does not match बत्तीस हजार. If not, the model is asked once more; if it still fails, no number is shown, only the file and page.
-8. Number words that pass are then turned into digits in code (बत्तीस हजार to 32,000, साढ़े नौ बजे to 9:30). When that is not certain, the words stay.
+8. Number words that pass are then turned into digits 0-9 in code, as are Hindi digits and spoken times (half past one to 1:30) (बत्तीस हजार to 32,000, साढ़े नौ बजे to 9:30). When that is not certain, the words stay.
 
 A prompt that does not fit `NUM_CTX` is an error; nothing is cut off silently. Five chunks of 1,600 Hindi characters are about 2,100 tokens.
+
+Documents uploaded before the passage search need this once: `python -m scripts.add_passages`.
 
 ## How to test
 
@@ -89,6 +91,30 @@ The first copy rule compared spelling and held back right answers. Comparing val
 - The second check refused right answers (canteen closing time, hostel gate, sports day, examination fee). The examination fee questions are also unclear: the fee table has exam fees too.
 - One hostel fee answer mixed scripts (`bत्तीस thousand`) and was held back.
 - Two right answers are marked wrong: the dinner question's expected answer lacks digits, and one reply wrote "21 August" for इक्कीस अगस्त. The expected answers were not changed after the run.
+
+## Results with passage search, translation and the new check
+
+31 December 2026. "Before" is the code with value matching. The new PDFs (`eval/generic/`: hospital, company, government, mixed, scanned) were written and committed before the changes and not used to design them.
+
+| Check | 94 before | 94 after | 30 numbers before | after | 44 new before | after | Pass mark |
+|---|---|---|---|---|---|---|---|
+| Correct, English | 18/18 | 18/18 | 4/9 | 7/9 | 12/13 | 12/13 | 80% |
+| Correct, Hindi | 9/10 | 10/10 | 9/9 | 9/9 | 9/9 | 9/9 | 80% |
+| Correct, Hinglish | 11/11 | 10/11 | 5/12 | 9/12 (**fails**) | 11/12 | 10/12 | 80% |
+| Says not found | 54/55 | 54/55 (**fails**) | none | none | 10/10 | 10/10 | 100% |
+| Replies in the question's language | 89/94 | 94/94 | 29/30 | 30/30 | 41/44 | 42/44 | 95% |
+| Amounts and dates accepted | 39/39 | 39/40 (**fails**) | 20/21 | 28/29 (**fails**) | 32/32 | 31/32 (**fails**) | 100% |
+| Seconds, answered question (middle) | 8.6 | 15.4 | 10.1 | 15.0 | 9.3 | 16.3 | |
+
+- On the new PDFs, 39 of 44 passed every check both before and after. English pages: 22/22 after.
+- The new check sometimes writes matching "asked" and "stated" lines and still says NO (community hall rent, also when asked in Hindi).
+- Kachra gaadi (Hinglish) is not found; the same question in Devanagari is answered.
+- Two "hostel fee" answers were held back: the model spelled बत्तीस in a way the code does not read.
+- "Naya library card" fees: the lost-card price is now given for a new card.
+- The locker deposit fails because the text read from that PDF joins two words (राशिचार).
+- On the old questions alone, the new check wording refused 1 of 64 right answers (old wording 7) and let through 1 of 9 wrong ones (old 1).
+
+**Upload is slower.** Each 16 chunks now take about 15.5 s to embed instead of about 6 s. 100 pages: 55 s before, 138 s after. 500 and 1,000 pages were not measured after (the laptop went into standby); from the same rate expect about 11 and 23 minutes, against 4.6 and 9.3 before.
 
 ## Time and memory
 
