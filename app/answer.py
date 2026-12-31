@@ -32,6 +32,11 @@ RULES = (
 )
 TOP_CHUNKS = 5
 EXTRA_PASSAGES = 3
+DEVANAGARI_RULES = (
+    "The question is Hindi typed in English letters. Write the same question in Hindi, in Devanagari script. "
+    "Turn English words that have a common Hindi word into that word. Keep names, codes and numbers. "
+    "Do not answer it. Output only the question."
+)
 REWRITE_RULES = (
     "You translate a reply. Say exactly the same thing in the language asked for. Keep every number, date, "
     "name and source number like [2] unchanged. Add nothing and leave nothing out. "
@@ -78,30 +83,42 @@ def place(source: dict) -> str:
 
 def answer(conn, question: str, settings) -> dict:
     spoken = language.detect(question)
-    vector = embed([question], settings.ollama_url, settings.embed_model, settings.extract_timeout)[0]
-    # Meaning search only: adding keyword results pushed a right chunk out of the top 5 in testing.
-    best = search.vector_ids(conn, vector, settings.embed_model, TOP_CHUNKS)
-    rows = search.chunk_rows(conn, [i for i, _ in best])
-    # A fact among many others in a chunk is found by its own sentence.
-    rows += search.passage_rows(conn, vector, settings.embed_model, [i for i, _ in best], EXTRA_PASSAGES)
+
     def ask(system, user):
         return chat(system, user, settings.ollama_url, settings.chat_model, settings.num_ctx,
                     settings.extract_timeout)
 
-    asked = prompt(question, rows, spoken)
-    reply = ask(RULES, asked) if rows else ""
-    used = [] if "NOT_FOUND" in reply else cited(reply, len(rows))
-    first_reply = reply
     def text_of(row):
         return f"{' > '.join(row['heading'])}\n{row['content']}"
 
-    refused = False
-    if used:  # a second look at only the cited text, without the first answer to lean on
-        text = "\n\n".join(text_of(rows[n - 1]) for n in used)
-        verdict = ask(CHECK_RULES, f"Text:\n\n{text}\n\nQuestion: {question}")
-        refused = not VERDICT_YES.search(verdict)
-        if refused:
-            used = []
+    def attempt(wording):
+        """Search, answer and check with the question worded this way. The reply stays in `spoken`."""
+        vector = embed([wording], settings.ollama_url, settings.embed_model, settings.extract_timeout)[0]
+        # Meaning search only: adding keyword results pushed a right chunk out of the top 5 in testing.
+        best = [i for i, _ in search.vector_ids(conn, vector, settings.embed_model, TOP_CHUNKS)]
+        rows = search.chunk_rows(conn, best)
+        # A fact among many others in a chunk is found by its own sentence.
+        rows += search.passage_rows(conn, vector, settings.embed_model, best, EXTRA_PASSAGES)
+        asked = prompt(wording, rows, spoken)
+        reply = ask(RULES, asked) if rows else ""
+        used = [] if "NOT_FOUND" in reply else cited(reply, len(rows))
+        refused = False
+        if used:  # a second look at only the cited text, without the first answer to lean on
+            text = "\n\n".join(text_of(rows[n - 1]) for n in used)
+            refused = not VERDICT_YES.search(ask(CHECK_RULES, f"Text:\n\n{text}\n\nQuestion: {wording}"))
+            if refused:
+                used = []
+        return rows, asked, reply, used, refused
+
+    rows, asked, reply, used, refused = attempt(question)
+    first_reply, in_hindi = reply, ""
+    if not used and spoken == "Hinglish" and rows:  # typed Hindi often misses a document in Hindi script
+        in_hindi = ask(DEVANAGARI_RULES, question).strip()
+        if language.detect(in_hindi) == "Hindi":
+            second = attempt(in_hindi)
+            if second[3]:
+                rows, asked, reply, used, refused = second
+
     texts = [text_of(rows[n - 1]) for n in used]
 
     def again(reply, problem):
@@ -144,6 +161,7 @@ def answer(conn, question: str, settings) -> dict:
         "sources": sources,
         "refused_by_check": refused,
         "asked_again": asked_again,
+        "tried_in_hindi": in_hindi,
         "recopied": recopied,
         "copy_failed": copy_failed,
         "copied_words": reply if used else "",  # before the conversion to digits, for testing
