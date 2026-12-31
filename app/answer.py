@@ -29,6 +29,11 @@ RULES = (
     "Otherwise answer briefly and end with the numbers of the sources you used, like [2]."
 )
 TOP_CHUNKS = 5
+REWRITE_RULES = (
+    "You translate a reply. Say exactly the same thing in the language asked for. Keep every number, date, "
+    "name and source number like [2] unchanged. Add nothing and leave nothing out. "
+    "Output only the translated reply."
+)
 CHECK_RULES = (
     "You check whether a text answers a question exactly. The question and the text may be in different "
     "languages.\n"
@@ -99,9 +104,12 @@ def answer(conn, question: str, settings) -> dict:
         return second if "NOT_FOUND" not in second and cited(second, len(rows)) == used else None
 
     asked_again = bool(used) and not in_language(reply, texts, spoken)
-    if asked_again:
-        second = again(reply, f"That is not in {REPLY_IN[spoken]}.")
-        if second and in_language(second, texts, spoken):
+    if asked_again:  # translating the reply alone works better than answering again
+        shown = to_digits(reply, texts)
+        second = ask(REWRITE_RULES, f"Reply: {shown}\n\nTranslate into {REPLY_IN[spoken]}.")
+        same = (cited(second, len(rows)) == used and not not_copied(second, [shown])
+                and not not_copied(shown, [second]))  # no number added, changed or lost
+        if same and in_language(second, texts, spoken):
             reply = second
 
     allowed = [*texts, question]
