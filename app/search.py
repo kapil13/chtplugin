@@ -18,6 +18,35 @@ def vector_ids(conn, vector: list[float], model: str, limit: int) -> list[tuple[
     ).fetchall()
 
 
+def passage_rows(conn, vector: list[float], model: str, skip: list[int], limit: int) -> list[dict]:
+    """The best-matching sentences from chunks not already chosen, at most one a chunk.
+
+    Each comes with the sentence after it, where a question's answer often is.
+    """
+    wanted = json.dumps(vector)
+    rows = conn.execute(
+        "WITH best AS (SELECT p.chunk_id, p.position, p.content, p.embedding <=> %s::vector AS distance "
+        f"{FROM} JOIN passages p ON p.chunk_id = c.id "
+        "WHERE p.embed_model = %s AND NOT c.id = ANY(%s) ORDER BY distance, p.id LIMIT 50) "
+        "SELECT b.chunk_id, d.filename, c.page, c.page_end, c.heading, b.content, n.content "
+        "FROM best b JOIN chunks c ON c.id = b.chunk_id JOIN documents d ON d.id = c.document_id "
+        "LEFT JOIN passages n ON n.chunk_id = b.chunk_id AND n.position = b.position + 1 "
+        "ORDER BY b.distance, b.chunk_id, b.position",
+        (wanted, model, skip),
+    ).fetchall()
+    found, seen = {}, set()
+    for chunk, filename, page, page_end, heading, text, after in rows:
+        content = f"{text}\n{after}" if after else text
+        if chunk in found or any(text in other for other in seen):  # repeats must not fill every place
+            continue
+        seen.add(content)
+        found[chunk] = {"id": chunk, "document": filename, "page": page, "page_end": page_end,
+                        "heading": heading, "content": content}
+        if len(found) == limit:
+            break
+    return list(found.values())
+
+
 def keyword_ids(conn, question: str, limit: int) -> list[tuple[int, float]]:
     """(chunk id, score) for chunks sharing any word with the question. Rare words count more.
 

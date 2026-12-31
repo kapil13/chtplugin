@@ -85,3 +85,23 @@ def test_search_merges_both_methods(conn):
     meaning_only = add(conn, "shuttle trainer", vec(1, 1))
     found = [r["id"] for r in search.search(conn, "badminton coach", vec(1, 0), "m")]
     assert found[0] == both and set(found) == {both, words_only, meaning_only}
+
+
+def add_passages(conn, chunk, *sentences):
+    for n, (text, vector) in enumerate(sentences):
+        conn.execute("INSERT INTO passages (chunk_id, position, content, embedding, embed_model) "
+                     "VALUES (%s, %s, %s, %s::vector, 'm')", (chunk, n, text, json.dumps(vector)))
+
+
+def test_a_sentence_finds_its_chunk_and_brings_the_next_one(conn):
+    top = add(conn, "already chosen", vec(1))
+    add_passages(conn, top, ("already chosen", vec(1)))
+    one = add(conn, "Many facts.", vec(0, 1), heading=["Notice"])
+    add_passages(conn, one, ("Q: fee?", vec(1)), ("A: 5 rupees.", vec(0, 1)), ("Other.", vec(1)))
+    copy = add(conn, "Many facts.", vec(0, 1))
+    add_passages(conn, copy, ("Q: fee?", vec(1)), ("A: 5 rupees.", vec(0, 1)))
+    hidden = add(conn, "x", vec(1), status="failed")
+    add_passages(conn, hidden, ("hidden", vec(1)))
+    rows = search.passage_rows(conn, vec(1), "m", [top], 3)
+    assert [(r["id"], r["content"], r["heading"], r["page"]) for r in rows] == [
+        (one, "Q: fee?\nA: 5 rupees.", ["Notice"], 2)]

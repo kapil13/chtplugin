@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import answer
-from tests.test_search import add, conn, vec  # noqa: F401, database with chunks
+from tests.test_search import add, add_passages, conn, vec  # noqa: F401, database with chunks
 
 SETTINGS = SimpleNamespace(ollama_url="", embed_model="m", chat_model="c", num_ctx=4096, extract_timeout=5)
 
@@ -123,3 +123,13 @@ def test_no_number_is_shown_when_it_cannot_be_copied(conn, model, second):  # no
     result = answer.answer(conn, "fees kitni hai?", SETTINGS)
     assert result["copy_failed"] and result["found"]
     assert result["answer"] == f"{answer.COPY_FAILED['Hinglish']} 0.pdf, pages 2-3"
+
+
+def test_a_fact_in_a_far_chunk_is_found_by_its_sentence(conn, model):  # noqa: F811
+    for n in range(5):
+        add(conn, f"close {n}", vec(1))
+    far = add(conn, "Many facts. The deposit is 500 rupees.", vec(0, 1))
+    add_passages(conn, far, ("The deposit is 500 rupees.", vec(1)))
+    model["reply"] = "The deposit is 500 rupees [6]."
+    result = answer.answer(conn, "What is the deposit?", SETTINGS)
+    assert result["found"] and result["sources"][0]["content"] == "The deposit is 500 rupees."

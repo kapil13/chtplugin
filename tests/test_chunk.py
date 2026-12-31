@@ -1,4 +1,4 @@
-from app.chunk import chunks
+from app.chunk import chunks, passages
 
 
 def block(content, page=1, kind="text", heading=("Fees",)):
@@ -30,3 +30,10 @@ def test_tables_are_cut_between_rows_and_kept_apart():
 def test_text_without_spaces_or_stops_still_fits():
     result = chunks([block("x" * 250)], size=100)
     assert [len(c["content"]) for c in result] == [100, 100, 50]
+
+
+def test_passages_are_sentences_and_table_rows():
+    assert passages("The fee is 5. The gate shuts at 9.\nName: A | Fee: 2") == [
+        "The fee is 5.", "The gate shuts at 9.", "Name: A | Fee: 2"]
+    assert passages("शुल्क पचास रुपये है। कार्यालय बंद है।") == ["शुल्क पचास रुपये है।", "कार्यालय बंद है।"]
+    assert all(len(p) <= 400 for p in passages("word " * 300))
