@@ -1,0 +1,44 @@
+{"type": "generic", "layout": "paragraph", "language": "English", "question": "What are the visiting hours in the general ward?", "answer": ["4|four", "6|six"], "evidence": ["four to six"]}
+{"type": "generic", "layout": "paragraph", "language": "Hinglish", "question": "Wheelchair lene ke liye kitna deposit dena hota hai?", "answer": ["500"], "evidence": ["deposit of 500"]}
+{"type": "generic", "layout": "paragraph", "language": "English", "question": "When does outpatient registration close?", "answer": ["1:30|half past one"], "evidence": ["half past one"]}
+{"type": "generic", "layout": "paragraph", "language": "Hindi", "question": "डिस्चार्ज सारांश की दूसरी प्रति कितने रुपये की है?", "answer": ["120|one hundred and twenty"], "evidence": ["one hundred and twenty"]}
+{"type": "generic", "layout": "paragraph", "language": "Hinglish", "question": "Car parking ka charge kitna hai?", "answer": ["40"], "evidence": ["40 rupees"]}
+{"type": "table", "layout": "table", "language": "English", "question": "What is the fee for a new patient in cardiology?", "answer": ["900"], "evidence": ["Cardiology"]}
+{"type": "table", "layout": "table", "language": "Hinglish", "question": "Dermatology me follow-up fees kitni hai?", "answer": ["350"], "evidence": ["Dermatology"]}
+{"type": "table", "layout": "table", "language": "Hindi", "question": "न्यूरोलॉजी में नए मरीज़ की फीस कितनी है?", "answer": ["1100"], "evidence": ["Neurology"]}
+{"type": "generic", "layout": "list", "language": "English", "question": "How long must a patient not eat before an operation?", "answer": ["8|eight"], "evidence": ["eight hours"]}
+{"type": "generic", "layout": "list", "language": "Hinglish", "question": "Surgery se pehle kitna advance jama karna hota hai?", "answer": ["15000|fifteen thousand"], "evidence": ["fifteen thousand"]}
+{"type": "generic", "layout": "paragraph", "language": "English", "question": "How much does the ambulance cost per kilometre outside the city?", "answer": ["18|eighteen"], "evidence": ["eighteen rupees"]}
+{"type": "generic", "layout": "paragraph", "language": "Hindi", "question": "मेडिकल रिकॉर्ड कितने साल तक रखे जाते हैं?", "answer": ["7|seven"], "evidence": ["seven years"]}
+{"type": "generic", "layout": "qa", "language": "English", "question": "How many days of casual leave does an employee get in a year?", "answer": ["12|twelve"], "evidence": ["twelve days"]}
+{"type": "generic", "layout": "qa", "language": "Hinglish", "question": "Notice period kitne din ka hai?", "answer": ["60|sixty"], "evidence": ["sixty days"]}
+{"type": "generic", "layout": "qa", "language": "Hindi", "question": "भोजन भत्ता हर महीने कितना मिलता है?", "answer": ["2200"], "evidence": ["2,200"]}
+{"type": "generic", "layout": "columns", "language": "English", "question": "What is the most a hotel may cost per night on tour?", "answer": ["3500"], "evidence": ["3500"]}
+{"type": "generic", "layout": "columns", "language": "Hinglish", "question": "Tour claim kitne din ke andar file karna hai?", "answer": ["15|fifteen"], "evidence": ["fifteen days"]}
+{"type": "generic", "layout": "columns", "language": "English", "question": "How often is a laptop replaced?", "answer": ["4|four"], "evidence": ["four years"]}
+{"type": "generic", "layout": "columns", "language": "Hinglish", "question": "Help desk kab khulta hai?", "answer": ["9:30|nine thirty"], "evidence": ["nine thirty"]}
+{"type": "generic", "layout": "hindi", "language": "Hindi", "question": "जन्म प्रमाण पत्र का शुल्क कितना है?", "answer": ["50|पचास"], "evidence": ["पचास रुपये"]}
+{"type": "generic", "layout": "hindi", "language": "Hindi", "question": "नए पानी कनेक्शन के लिए कितने रुपये जमा करने होते हैं?", "answer": ["2300|दो हजार तीन सौ"], "evidence": ["दो हजार तीन सौ"]}
+{"type": "generic", "layout": "hindi", "language": "Hinglish", "question": "Community hall ka ek din ka kiraya kitna hai?", "answer": ["4500|साढ़े चार हजार"], "evidence": ["साढ़े चार हजार"]}
+{"type": "generic", "layout": "hindi", "language": "English", "question": "What is the dog registration fee?", "answer": ["150|डेढ़ सौ"], "evidence": ["डेढ़ सौ"]}
+{"type": "generic", "layout": "hindi", "language": "Hinglish", "question": "Kachra gaadi kitne baje aati hai?", "answer": ["7|सात"], "evidence": ["सात बजे"]}
+{"type": "table", "layout": "hindi table", "language": "Hindi", "question": "संपत्ति कर की अंतिम तिथि क्या है?", "answer": ["31 मार्च|31 March"], "evidence": ["१८००"]}
+{"type": "table", "layout": "hindi table", "language": "English", "question": "How much is the trade licence fee?", "answer": ["2500"], "evidence": ["व्यापार लाइसेंस"]}
+{"type": "table", "layout": "hindi table", "language": "Hinglish", "question": "Thela registration ki fees kitni hai?", "answer": ["300"], "evidence": ["ठेला पंजीकरण"]}
+{"type": "generic", "layout": "mixed", "language": "English", "question": "How much is one month of gym membership?", "answer": ["1200|बारह सौ"], "evidence": ["बारह सौ"]}
+{"type": "generic", "layout": "mixed", "language": "Hinglish", "question": "Saal bhar ki membership kitne ki hai?", "answer": ["9000|nine thousand"], "evidence": ["nine thousand"]}
+{"type": "generic", "layout": "mixed", "language": "Hindi", "question": "तैराकी की कक्षा कितने बजे शुरू होती है?", "answer": ["6|छह"], "evidence": ["छह बजे"]}
+{"type": "generic", "layout": "mixed", "language": "English", "question": "What is the locker deposit?", "answer": ["400|चार सौ"], "evidence": ["चार सौ"]}
+{"type": "generic", "layout": "scanned", "language": "English", "question": "What is the date of the vaccination camp?", "answer": ["12 February"], "evidence": ["12 February"]}
+{"type": "generic", "layout": "scanned", "language": "Hinglish", "question": "Flu vaccine ke liye adults ko kitne rupaye dene hote hain?", "answer": ["180|one hundred and eighty"], "evidence": ["one hundred and eighty"]}
+{"type": "generic", "layout": "scanned", "language": "Hindi", "question": "टीकाकरण शिविर कितने बजे बंद होता है?", "answer": ["3|three"], "evidence": ["three in the afternoon"]}
+{"type": "notfound", "layout": "not in PDFs", "language": "English", "question": "What is the charge for an MRI scan?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hinglish", "question": "ICU ke visiting hours kya hain?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "English", "question": "How many days of maternity leave are allowed?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hinglish", "question": "Bike parking ka charge kitna hai?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hindi", "question": "मृत्यु प्रमाण पत्र का शुल्क कितना है?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "English", "question": "What is the fee for a follow-up in oncology?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hinglish", "question": "Lost laptop ka kitna jurmana lagta hai?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hindi", "question": "सामुदायिक भवन की जमा राशि कितनी है?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "English", "question": "What is the monthly tennis court fee?", "answer": null, "evidence": []}
+{"type": "notfound", "layout": "not in PDFs", "language": "Hinglish", "question": "Vaccination card kho jaye to kitna paisa lagta hai?", "answer": null, "evidence": []}
