@@ -12,7 +12,7 @@ SETTINGS = SimpleNamespace(ollama_url="", embed_model="m", chat_model="c", num_c
 def model(monkeypatch):
     """Stand-ins for both models. `reply` is what the chat model says."""
     state = {"reply": "", "replies": [], "calls": [], "asked": None,
-             "verdict": "YES", "checked": None}
+             "verdict": "ASKED: a\nSTATED: a\nVERDICT: YES", "checked": None}
     monkeypatch.setattr(answer, "embed", lambda texts, *a: [vec(1)])
 
     def chat(system, user, *a):
@@ -84,7 +84,7 @@ def test_asks_once_more_when_the_language_is_wrong(conn, model, second, shown): 
     assert system == answer.REWRITE_RULES and "Reply: The fine is 5 rupees [1]." in user
 
 
-@pytest.mark.parametrize("verdict", ["NO", "", "Maybe"])
+@pytest.mark.parametrize("verdict", ["VERDICT: NO", "", "Maybe", "YES", "ASKED: yes\nVERDICT: NO"])
 def test_second_check_refuses_anything_but_yes(conn, model, verdict):  # noqa: F811
     add(conn, "The fine for a late book is 5 rupees.", vec(1))
     add(conn, "Uncited text.", vec(0, 1))
